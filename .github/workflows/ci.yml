@@ -4,11 +4,14 @@ on:
     branches: [main]
   pull_request:
 
-# The crate resolves tnet-core through ../vidi-node and the sdk library
+# The wallet resolves tnet-core through ../vidi-node and the sdk library
 # through ../vidi-sdk, and tnet-core itself resolves pow2-pcg64 through
 # ../vidi-kernels, so the ci fetches all three repositories beside the
-# checkout before cargo loads the workspace. The clones are pinned to
-# released revisions, bumped together with each release.
+# checkout. The governance drill drives the gov door on a live node
+# spawned from the real vidid-genesis binary, so the node is built first
+# and handed over through VIDID_GENESIS_EXE; TN_TEST_SKIP_GPU=1 keeps
+# every GPU face out. The clones are pinned to released revisions,
+# bumped together with each release.
 
 jobs:
   gates:
@@ -24,7 +27,13 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+      - name: build the node binary the gov drill spawns
+        run: cargo build -p tnet-node --bin vidid-genesis
+        working-directory: ../vidi-node
       - name: cargo test
         run: cargo test
+        env:
+          VIDID_GENESIS_EXE: ${{ github.workspace }}/../vidi-node/target/debug/vidid-genesis
+          TN_TEST_SKIP_GPU: 1
       - name: clippy
         run: cargo clippy
