@@ -311,6 +311,12 @@ fn corrupted_envelope_is_typed_and_legacy_bare_still_loads() {
                    &format!("{}:F", std::env::var("USERNAME").unwrap_or_default())])
             .output();
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&k2, std::fs::Permissions::from_mode(0o600))
+            .expect("chmod legacy bare key owner-only");
+    }
     let (c, out, err) = wallet_cli(&["show", k2.to_str().expect("path")]);
     assert_eq!(c, 0, "legacy bare key loads (fleet compat) (stderr: {err})");
     assert!(out.contains("address: vidi1"), "show face (stdout: {out})");
