@@ -1,0 +1,4 @@
+# Build output stays local; *.key files are wallet secrets and never enter the repository
+/target/
+*.key
+*.log

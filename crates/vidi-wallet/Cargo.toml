@@ -1,0 +1,25 @@
+[package]
+name = "vidi-wallet"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/vidichain/vidi-wallet"
+homepage = "https://vidichain.com"
+description = "Post-quantum wallet CLI for the VIDI testnet (ML-DSA-87 keys, staking transactions)"
+keywords = ["wallet", "post-quantum", "ml-dsa-87", "staking"]
+categories = ["command-line-utilities", "cryptography"]
+
+[[bin]]
+name = "vidi-wallet"
+path = "src/main.rs"
+
+[dependencies]
+tnet-core = { path = "../../../vidi-node/crates/tnet-core" }
+vidi-sdk = { path = "../../../vidi-sdk/crates/vidi-sdk" }
+sha2 = "0.10"
+serde_json = "1"
+zeroize = "1"
+getrandom = "0.4"
+
+[lints.rust]
+unsafe_code = "forbid"

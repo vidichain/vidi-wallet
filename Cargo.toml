@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/vidi-wallet"]
+
+[profile.release]
+opt-level = 3
+
+# vidi-wallet — post-quantum wallet CLI (application repo: "hold and move VIDI").
+# Depends on tnet-core from the sibling vidi-node workspace via a relative path
+# (valid within this monorepo).

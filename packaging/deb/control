@@ -1,0 +1,17 @@
+Package: vidi-wallet
+Version: @DEB_VERSION@
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: vidichain <dev@vidichain.com>
+Depends: libc6 (>= @GLIBC_FLOOR@)
+Suggests: vidi-node
+Installed-Size: @INSTALLED_SIZE@
+Description: Post-quantum wallet CLI for the VIDI testnet
+ ML-DSA-87 (FIPS 204) keys and staking/governance transactions. keygen
+ and show (address derivation) are fully offline; balance, send,
+ lock/unlock and the governance faces talk to a node of at least v0.3
+ (vidi-node, not part of this package). Secret keys are 4896 bytes and
+ refuse to be overwritten; keep them offline and backed up.
+ .
+ See /usr/share/doc/vidi-wallet/README.md after install.

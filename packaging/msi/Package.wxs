@@ -1,0 +1,51 @@
+<!-- Windows Installer database for the VIDI post-quantum wallet (WiX v5,
+     driven by tools/make_release_packages.ps1).
+
+     The package ships the self-contained wallet CLI plus its docs and
+     license. Key generation (keygen) and address derivation (show) are
+     offline faces; balance/send/lock/unlock/governance faces need a node
+     of at least v0.3 (vidi-node), which is deliberately NOT bundled here.
+
+     Variables supplied by the build script:
+       $(var.Version)    crate version, e.g. 0.1.0
+       $(var.StagingDir) directory holding the files listed below -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+      Name="VIDI Wallet"
+      Manufacturer="vidichain"
+      Version="$(var.Version)"
+      UpgradeCode="8b29a630-25a6-48d0-aa8a-3214dee40811"
+      Scope="perMachine"
+      Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="vidi-wallet" />
+    </StandardDirectory>
+    <Feature Id="Main" Title="VIDI Wallet" Level="1">
+      <ComponentGroupRef Id="WalletFiles" />
+    </Feature>
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="WalletFiles">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="WalletExe" Name="vidi-wallet.exe" Source="$(var.StagingDir)\vidi-wallet.exe" KeyPath="yes" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="ReadmeMd" Name="README.md" Source="$(var.StagingDir)\README.md" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="LicenseFile" Name="LICENSE" Source="$(var.StagingDir)\LICENSE" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="NoticeFile" Name="NOTICE" Source="$(var.StagingDir)\NOTICE" />
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="BuildInfo" Name="BUILD-INFO.txt" Source="$(var.StagingDir)\BUILD-INFO.txt" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
