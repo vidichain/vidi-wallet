@@ -310,7 +310,7 @@ toolchain) sehingga setiap unduhan dapat dilacak ke pohon persis yang
 membangunnya. Biner dompet sepenuhnya mandiri untuk wajah offline-nya (
 `keygen`, `show`, `sign-file`); wajah berbasis node (`balance`, `send`,
 `lock`, `unlock`, tata kelola) juga memerlukan node minimal v0.3 dari
-[`vidi-node`](https://github.com/vidichain/vidi-node/), yang sengaja tidak dibundel.
+[`vidi-node`](../vidi-node/), yang sengaja tidak dibundel.
 
 Token testnet tidak memiliki nilai.
 

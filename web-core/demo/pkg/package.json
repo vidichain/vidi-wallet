@@ -1,0 +1,21 @@
+{
+  "name": "vidi-wallet-web",
+  "type": "module",
+  "description": "Browser-side VIDI transaction signer (wasm): derive keys from a seed, build and ML-DSA-87-sign send and HTLC escrow transactions offline.",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vidichain/vidi"
+  },
+  "files": [
+    "vidi_wallet_web_bg.wasm",
+    "vidi_wallet_web.js",
+    "vidi_wallet_web.d.ts"
+  ],
+  "main": "vidi_wallet_web.js",
+  "types": "vidi_wallet_web.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

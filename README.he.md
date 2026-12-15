@@ -288,7 +288,7 @@ unreachable  → "node unreachable: …"               exit 1
 עצמאי לחלוטין לפנים הלא-מקוונים שלו (`keygen`, `show`, `sign-file`);
 הפנים המגובים-בצומת (`balance`, `send`, `lock`, `unlock`, ממשל)
 צריכים בנוסף צומת של לפחות v0.3 מ-
-[`vidi-node`](https://github.com/vidichain/vidi-node/), שהוא במכוון אינו נארז.
+[`vidi-node`](../vidi-node/), שהוא במכוון אינו נארז.
 
 לרישומי רשת הבדיקה אין ערך.
 

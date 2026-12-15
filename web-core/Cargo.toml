@@ -1,0 +1,5 @@
+# The vidi-wallet browser core — its own mini-workspace (the wasm target
+# stays out of every default CI build; CI integration is a follow-up).
+[workspace]
+members = ["core"]
+resolver = "2"

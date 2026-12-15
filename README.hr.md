@@ -296,7 +296,7 @@ bi se svako preuzimanje moglo pratiti do točnog stabla koje ga je izgradilo.
 Binarij novčanika potpuno je samostalan za svoje offline faceove (`keygen`,
 `show`, `sign-file`); faceovi podržani čvorom (`balance`, `send`, `lock`,
 `unlock`, upravljanje) dodatno trebaju čvor barem v0.3 iz
-[`vidi-node`](https://github.com/vidichain/vidi-node/), koji se namjerno ne pakira.
+[`vidi-node`](../vidi-node/), koji se namjerno ne pakira.
 
 Testnet tokeni nemaju vrijednost.
 

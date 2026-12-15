@@ -73,6 +73,9 @@ Key files are secrets — never commit them (the `.gitignore` excludes `*.key`).
 | `send <key-file> <node> <to> <tVIDI>` | transfer to a `vidi1…` address |
 | `lock <key-file> <node> <tVIDI>` | submit a stake-lock transaction |
 | `unlock <key-file> <node> <tVIDI>` | submit a stake-unlock transaction |
+| `htlc-create <key-file> <node> <to> <tVIDI> <hash-hex32> <timeout-height>` | lock `tVIDI` in an on-chain HTLC escrow for `<to>`: claimable by whoever reveals a `secret` with `sha256(secret) = hash`, strictly before `timeout-height` (absolute block height in `(tip+10, tip+43200]`); refundable by you at/after it |
+| `htlc-claim <key-file> <node> <hash-hex32> <secret-hex32>` | claim a live HTLC escrow addressed to you by revealing its secret |
+| `htlc-refund <key-file> <node> <hash-hex32>` | return a live HTLC escrow you created to yourself, at/after its timeout height |
 | `gov-propose <key-file> <node> <param> <bps>` | propose a governance parameter change (`param` = `vouch-slash-bps` / `challenger-share-bps` / `missed-vouch-penalty-bps`, or id `0`/`1`/`2`) |
 | `gov-vote <key-file> <node> <proposal-hex32> <yes\|no>` | vote on an open proposal (the proposal id is the propose tx id) |
 | `gov-challenge <key-file> <node> <evidence.json>` | submit vouch-equivocation evidence |
@@ -284,11 +287,47 @@ release build:
 Every installer ships a `BUILD-INFO.txt` (git commit, toolchain versions) so
 each download can be traced to the exact tree that built it. The wallet binary
 is fully self-contained for its offline faces (`keygen`, `show`, `sign-file`);
-the node-backed faces (`balance`, `send`, `lock`, `unlock`, governance)
-additionally need a node of at least v0.3 from
-[`vidi-node`](https://github.com/vidichain/vidi-node/), which is deliberately not bundled.
+the node-backed faces (`balance`, `send`, `lock`, `unlock`, HTLC escrow,
+governance) additionally need a node of at least v0.3 from
+[`vidi-node`](../vidi-node/), which is deliberately not bundled.
 
 Testnet tokens have no value.
+
+## 15. P2P escrow workflow (HTLC)
+
+The three `htlc-*` commands are the wallet face of the chain's native
+hash time-lock contract (tx kinds 7/8/9). They let two parties who do not
+trust each other trade over the chain itself — no server, no custodian,
+no agreement beyond the escrow:
+
+- The **buyer** generates a random 32-byte `secret` offline and computes
+  `hash = sha256(secret)` (e.g. `sha256sum`). The secret never leaves the
+  buyer until the claim.
+- The **seller** runs `htlc-create` with the buyer's address, the price,
+  the buyer's `hash`, and a `timeout-height` far enough out to cover the
+  buyer's payment window (the chain enforces `(tip+10, tip+43200]`).
+  The coins leave the seller's balance immediately and sit in the
+  escrow — visible to everyone, spendable by no one.
+- The **buyer** pays the seller off-chain (bank transfer, cash, whatever
+  the two sides agreed), then runs `htlc-claim` with the secret. The
+  chain checks `sha256(secret) = hash` and credits the buyer — the
+  reveal itself is the payment proof. The claim is a normal transaction:
+  its fee comes out of the **buyer's** balance, so the buyer needs a
+  small balance first (a prior dust `send` works).
+- If the buyer never claims, the escrow comes back to the seller: the
+  chain **auto-refunds** every expired escrow in the first block at/after
+  its timeout height (no transaction needed, no fee) — and a block
+  carrying an explicit `htlc-refund` for a hash spares that hash from the
+  sweep, so `htlc-refund` submitted for the timeout block settles the
+  refund explicitly, with the fee and the exact timing under the
+  seller's control. Claim and refund are mutually exclusive: exactly one
+  of them can ever fire for a given escrow.
+
+Every step is enforced by the chain state machine, not by anyone's
+promise: the claim arm requires the secret preimage, the refund arm
+requires the timeout, and each escrow settles exactly once. One live
+escrow per hash (duplicate hashes are refused), and the live escrow
+table is capped (1,024 entries) so the feature cannot bloat the state.
 
 ## License
 

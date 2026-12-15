@@ -1,6 +1,6 @@
 [package]
 name = "vidi-wallet"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/vidichain/vidi-wallet"
@@ -20,6 +20,10 @@ sha2 = "0.10"
 serde_json = "1"
 zeroize = "1"
 getrandom = "0.4"
+# The node-RPC TLS client face path-includes the node's transport_tls
+# module (one compiled shape across the family) — same exact pins.
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "logging"] }
+rcgen = { version = "=0.13.2", default-features = false, features = ["crypto", "pem", "ring"] }
 
 [lints.rust]
 unsafe_code = "forbid"

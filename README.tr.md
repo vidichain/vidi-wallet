@@ -287,7 +287,7 @@ Her yükleyici bir `BUILD-INFO.txt` (git commit, araç zinciri sürümleri) gön
 her indirme onu derleyen tam ağaca kadar izlenebilir. Cüzdan ikili dosyası
 çevrimdışı yüzleri (`keygen`, `show`, `sign-file`) için tamamen kendi kendine yeterlidir;
 düğüm destekli yüzler (`balance`, `send`, `lock`, `unlock`, yönetişim)
-ek olarak [`vidi-node`](https://github.com/vidichain/vidi-node/) deposundan en az v0.3 bir düğüm gerektirir
+ek olarak [`vidi-node`](../vidi-node/) deposundan en az v0.3 bir düğüm gerektirir
 ve bu kasıtlı olarak paketlenmez.
 
 Test ağı token'larının değeri yoktur.

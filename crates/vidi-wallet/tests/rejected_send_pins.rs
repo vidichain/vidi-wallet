@@ -90,6 +90,9 @@ fn wallet_cli(dir: &Path, args: &[&str]) -> (i32, String, String) {
     let o = Command::new(env!("CARGO_BIN_EXE_vidi-wallet"))
         .args(args)
         .current_dir(dir)
+        // the fake node below speaks PLAINTEXT line-JSON — pin the CLI's
+        // transport face down to plaintext for this test binary only
+        .env("TN_NODE_TLS", "0")
         .output()
         .expect("spawn vidi-wallet");
     (o.status.code().unwrap_or(-1),

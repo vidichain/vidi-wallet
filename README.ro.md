@@ -304,7 +304,7 @@ toolchain) astfel încât fiecare descărcare să poată fi urmărită până la
 exact care a construit-o. Binarul portofelului este complet autonom pentru fețele
 sale offline (`keygen`, `show`, `sign-file`); fețele bazate pe nod (`balance`,
 `send`, `lock`, `unlock`, guvernanță) au nevoie suplimentar de un nod de cel puțin
-v0.3 din [`vidi-node`](https://github.com/vidichain/vidi-node/), care în mod deliberat nu este inclus.
+v0.3 din [`vidi-node`](../vidi-node/), care în mod deliberat nu este inclus.
 
 Tokenurile de testnet nu au valoare.
 

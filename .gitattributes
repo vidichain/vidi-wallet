@@ -1,3 +1,0 @@
-# text files: no line-ending normalization (receipts and packaging faces are
-# byte-sensitive)
-* -text

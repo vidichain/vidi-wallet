@@ -310,7 +310,7 @@ toolchain) afin que chaque téléchargement puisse être rattaché à l'arbre ex
 l'a construit. Le binaire du portefeuille est entièrement autonome pour ses faces
 hors ligne (`keygen`, `show`, `sign-file`) ; les faces adossées au nœud
 (`balance`, `send`, `lock`, `unlock`, gouvernance) ont en plus besoin d'un nœud au
-moins v0.3 de [`vidi-node`](https://github.com/vidichain/vidi-node/), qui n'est délibérément pas empaqueté.
+moins v0.3 de [`vidi-node`](../vidi-node/), qui n'est délibérément pas empaqueté.
 
 Les jetons de testnet n'ont aucune valeur.
 

@@ -1,0 +1,22 @@
+[package]
+name = "vidi-wallet-android"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/vidichain/vidi"
+description = "JNI signer core for the VIDI Android wallet: seed-derived keys, send and HTLC escrow transactions, ML-DSA-87 signatures."
+publish = false
+
+[lib]
+name = "vidi_wallet_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+serde_json = "1"
+sha2 = "0.10"
+vidi-sdk = { path = "../../../vidi-sdk/crates/vidi-sdk" }
+tnet-core = { path = "../../../vidi-node/crates/tnet-core" }
+
+# NOTE: no unsafe_code=forbid here — the JNI export boundary requires
+# #[unsafe(no_mangle)] by definition; every other face stays in safe code.

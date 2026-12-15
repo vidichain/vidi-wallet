@@ -297,7 +297,7 @@ para que cada download possa ser rastreado até a árvore exata que o construiu.
 binário da carteira é totalmente autossuficiente para suas faces offline (`keygen`,
 `show`, `sign-file`); as faces respaldadas pelo nó (`balance`, `send`, `lock`,
 `unlock`, governança) adicionalmente precisam de um nó de pelo menos v0.3 do
-[`vidi-node`](https://github.com/vidichain/vidi-node/), que deliberadamente não é empacotado.
+[`vidi-node`](../vidi-node/), que deliberadamente não é empacotado.
 
 Os tokens da testnet não têm valor.
 

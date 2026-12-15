@@ -297,7 +297,7 @@ toolchain-versioner) så att varje nedladdning kan spåras till det exakta träd
 byggde den. Plånboksbinären är helt självförsörjande för sina offline-ytor
 (`keygen`, `show`, `sign-file`); de nodbackade ytorna (`balance`, `send`, `lock`,
 `unlock`, styrning) behöver dessutom en nod på minst v0.3 från
-[`vidi-node`](https://github.com/vidichain/vidi-node/), som medvetet inte paketeras.
+[`vidi-node`](../vidi-node/), som medvetet inte paketeras.
 
 Testnätstoken har inget värde.
 

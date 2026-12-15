@@ -281,7 +281,7 @@ unreachable  → "node unreachable: …"               exit 1
 드가 그것을 빌드한 정확한 트리로 추적될 수 있게 합니다. 지갑 바이너리는 오프라인 면(  
 `keygen`, `show`, `sign-file`)에 대해 완전히 자체 포함됩니다. 노드 지원 면  
 (`balance`, `send`, `lock`, `unlock`, 거버넌스)은 추가로  
-[`vidi-node`](https://github.com/vidichain/vidi-node/)의 최소 v0.3 노드가 필요하며, 이는 의도적으로  
+[`vidi-node`](../vidi-node/)의 최소 v0.3 노드가 필요하며, 이는 의도적으로  
 번들되지 않습니다.
 
 테스트넷 토큰은 아무 가치가 없습니다.

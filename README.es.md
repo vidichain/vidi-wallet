@@ -310,7 +310,7 @@ toolchain) para que cada descarga pueda rastrearse hasta el árbol exacto que la
 construyó. El binario de la cartera es totalmente autónomo para sus caras sin
 conexión (`keygen`, `show`, `sign-file`); las caras respaldadas por el nodo
 (`balance`, `send`, `lock`, `unlock`, gobernanza) además necesitan un nodo de al
-menos v0.3 de [`vidi-node`](https://github.com/vidichain/vidi-node/), que deliberadamente no se incluye.
+menos v0.3 de [`vidi-node`](../vidi-node/), que deliberadamente no se incluye.
 
 Los tokens del testnet no tienen valor.
 

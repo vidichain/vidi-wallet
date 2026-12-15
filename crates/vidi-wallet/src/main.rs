@@ -98,6 +98,7 @@ fn main() {
         }
         "balance" | "send" | "lock" | "unlock" => cmd_online(&cmd, key_file, &args[2..]),
         "gov-propose" | "gov-vote" | "gov-challenge" => cmd_online(&cmd, key_file, &args[2..]),
+        "htlc-create" | "htlc-claim" | "htlc-refund" => cmd_online(&cmd, key_file, &args[2..]),
         _ => usage(),
     }
 }
@@ -159,6 +160,9 @@ fn usage() -> ! {
          \x20 send    <key-file> <node> <to-vidi1-addr> <tVIDI>\n\
          \x20 lock    <key-file> <node> <tVIDI>\n\
          \x20 unlock  <key-file> <node> <tVIDI>\n\
+         \x20 htlc-create <key-file> <node> <to-vidi1-addr> <tVIDI> <hash-hex32> <timeout-height>\n\
+         \x20 htlc-claim  <key-file> <node> <hash-hex32> <secret-hex32>\n\
+         \x20 htlc-refund <key-file> <node> <hash-hex32>\n\
          \x20 gov-propose  <key-file> <node> <param> <bps>\n\
          \x20 gov-vote     <key-file> <node> <proposal-hex32> <yes|no>\n\
          \x20 gov-challenge <key-file> <node> <evidence.json>\n\
@@ -405,8 +409,11 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
         "balance" => 1,
         "lock" | "unlock" => 2,
         "gov-challenge" => 2,
+        "htlc-refund" => 2,
+        "htlc-claim" => 3,
         "send" => 3,
         "gov-propose" | "gov-vote" => 3,
+        "htlc-create" => 5,
         _ => unreachable!(),
     };
     if rest.len() != arity {
@@ -568,7 +575,7 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
                     sig: Vec::new(),
                 },
                 cmd,
-                tvidi,
+                &format!("{tvidi} tVIDI"),
             ) {
                 // the node refused the tx — the reason was printed verbatim;
                 // surface it in the exit code (the README exit-1 contract —
@@ -612,16 +619,247 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
                     sig: Vec::new(),
                 },
                 cmd,
-                tvidi,
+                &format!("{tvidi} tVIDI"),
             ) {
                 // same refusal face as send
                 std::process::exit(1);
             }
         }
+        "htlc-create" | "htlc-claim" | "htlc-refund" => {
+            cmd_htlc(cmd, node, &sk, &pk, from, &from_hex66, rest)
+        }
         "gov-propose" | "gov-vote" | "gov-challenge" => {
             cmd_gov(cmd, node, &sk, &pk, &from_hex66, rest)
         }
         _ => unreachable!(),
+    }
+}
+
+/// The HTLC escrow face: `htlc-create` / `htlc-claim` / `htlc-refund`
+/// (tx kinds 7/8/9). A seller locks `amount` for a buyer behind
+/// `sha256(secret)` at an absolute timeout height; the buyer claims by
+/// revealing the secret strictly before the timeout, the creator refunds
+/// at/after it. Local gates mirror the node's admission exactly so a
+/// refused escrow fails before any network touch; the shared `submit_tx`
+/// face keeps ONE fee/sign/submit implementation (the fee enters the
+/// preimage before signing — the same reason send/lock hand-build their
+/// tx bodies instead of calling the SDK's pre-signed builders).
+fn cmd_htlc(cmd: &str, node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_hex66: &str, rest: &[String]) {
+    // ---- the 32-byte hash field every verb carries ----
+    let hash_idx = match cmd {
+        "htlc-create" => 3,
+        "htlc-claim" | "htlc-refund" => 1,
+        _ => unreachable!(),
+    };
+    let hash_hex = match rest.get(hash_idx) {
+        Some(v) => v.as_str(),
+        None => usage(),
+    };
+    let hash = parse_hash32(hash_hex).unwrap_or_else(|e| {
+        eprintln!("bad htlc hash: {e}");
+        std::process::exit(2);
+    });
+
+    // ---- per-verb fields and the tx body ----
+    let (tx_body, label) = match cmd {
+        "htlc-create" => {
+            let to = match rest.get(1) {
+                Some(v) => v.as_str(),
+                None => usage(),
+            };
+            let tvidi = match rest.get(2) {
+                Some(v) => v.as_str(),
+                None => usage(),
+            };
+            let amount = parse_amount(tvidi).unwrap_or_else(|e| {
+                eprintln!("bad amount: {e}");
+                std::process::exit(2);
+            });
+            if amount == 0 {
+                eprintln!("amount must be positive");
+                std::process::exit(2);
+            }
+            if let Err(e) = tnet_core::tx::addr_valid(to) {
+                eprintln!("bad recipient: {e}");
+                std::process::exit(2);
+            }
+            let to33 = parse_addr33(to).unwrap_or_else(|e| {
+                eprintln!("bad recipient: {e}");
+                std::process::exit(2);
+            });
+            if hash == [0u8; 32] {
+                // mirrors the node's admission ("htlc create hash must be
+                // nonzero"): a zero-hash escrow could never be claimed
+                eprintln!("bad htlc hash: must be nonzero");
+                std::process::exit(2);
+            }
+            let timeout: u64 = match rest.get(4) {
+                Some(v) => v.parse().unwrap_or_else(|_| {
+                    eprintln!("bad timeout (absolute block height, decimal integer): {v}");
+                    std::process::exit(2);
+                }),
+                None => usage(),
+            };
+            // window gate mirrors the node's admission exactly:
+            // timeout rides (current_height + margin, current_height + max]
+            let h = tip_height_tx(node);
+            check_htlc_timeout_window(timeout, h).unwrap_or_else(|e| {
+                eprintln!("bad timeout: {e}");
+                std::process::exit(2);
+            });
+            // The display address carries no checksum, so every decision
+            // input is echoed on stderr (stdout stays machine-readable)
+            // BEFORE any network touch — the same typo defense as send.
+            eprintln!("to: {to}");
+            eprintln!("hash: {hash_hex}");
+            eprintln!(
+                "timeout: {timeout} (absolute height; claimable strictly before, refundable from)"
+            );
+            let (nonce, registered, _balance) = acct_state(node, from_hex66);
+            let tx = tnet_core::v03::TxV03 {
+                htlc: Some(tnet_core::v03::HtlcFields {
+                    hash,
+                    secret: [0u8; 32],
+                    timeout,
+                }),
+                kind: tnet_core::v03::TX_KIND_HTLC_CREATE,
+                from,
+                nonce,
+                fee: 0,
+                to: to33,
+                amount,
+                ops: Vec::new(),
+                gov: None,
+                first_pk: if registered { None } else { Some(pk.to_vec()) },
+                sig: Vec::new(),
+            };
+            let short = hash_hex.get(..16).unwrap_or(hash_hex);
+            (tx, format!("{tvidi} tVIDI hash {short}"))
+        }
+        "htlc-claim" => {
+            let secret_hex = match rest.get(2) {
+                Some(v) => v.as_str(),
+                None => usage(),
+            };
+            let secret = parse_hash32(secret_hex).unwrap_or_else(|e| {
+                eprintln!("bad htlc secret: {e}");
+                std::process::exit(2);
+            });
+            // the secret is public the moment it is revealed on-chain;
+            // echoing it back lets the operator spot a paste error before
+            // the tx is built (stdout stays machine-readable)
+            eprintln!("hash: {hash_hex}");
+            eprintln!("secret: {secret_hex}");
+            let (nonce, registered, _balance) = acct_state(node, from_hex66);
+            let tx = tnet_core::v03::TxV03 {
+                htlc: Some(tnet_core::v03::HtlcFields {
+                    hash,
+                    secret,
+                    timeout: 0,
+                }),
+                kind: tnet_core::v03::TX_KIND_HTLC_CLAIM,
+                from,
+                nonce,
+                fee: 0,
+                to: [0u8; 33],
+                amount: 0,
+                ops: Vec::new(),
+                gov: None,
+                first_pk: if registered { None } else { Some(pk.to_vec()) },
+                sig: Vec::new(),
+            };
+            let short = hash_hex.get(..16).unwrap_or(hash_hex);
+            (tx, format!("hash {short}"))
+        }
+        "htlc-refund" => {
+            eprintln!("hash: {hash_hex}");
+            let (nonce, registered, _balance) = acct_state(node, from_hex66);
+            let tx = tnet_core::v03::TxV03 {
+                htlc: Some(tnet_core::v03::HtlcFields {
+                    hash,
+                    secret: [0u8; 32],
+                    timeout: 0,
+                }),
+                kind: tnet_core::v03::TX_KIND_HTLC_REFUND,
+                from,
+                nonce,
+                fee: 0,
+                to: [0u8; 33],
+                amount: 0,
+                ops: Vec::new(),
+                gov: None,
+                first_pk: if registered { None } else { Some(pk.to_vec()) },
+                sig: Vec::new(),
+            };
+            let short = hash_hex.get(..16).unwrap_or(hash_hex);
+            (tx, format!("hash {short}"))
+        }
+        _ => unreachable!(),
+    };
+
+    if !submit_tx(node, sk, pk, tx_body, cmd, &label) {
+        // the node refused the tx — the reason was printed verbatim;
+        // surface it in the exit code (the README exit-1 contract)
+        std::process::exit(1);
+    }
+}
+
+/// Parse an exact 64-hex-character 32-byte field (the htlc hash / secret).
+/// No shorthand: an escrow hash is a commitment — truncation or padding
+/// would silently target the wrong lock.
+fn parse_hash32(s: &str) -> Result<[u8; 32], String> {
+    let b = tnet_core::tx::hex_to_bytes(s).map_err(|e| format!("not valid hex: {e}"))?;
+    if b.len() != 32 {
+        return Err(format!(
+            "expected 64 hex characters (32 bytes), got {} bytes",
+            b.len()
+        ));
+    }
+    let mut a = [0u8; 32];
+    a.copy_from_slice(&b);
+    Ok(a)
+}
+
+/// The node's create-timeout window, verbatim: the timeout is an ABSOLUTE
+/// block height riding `(h + margin, h + max]` — floor excluded, ceiling
+/// included, exactly the state machine's admission face (state_v03 htlc
+/// admission). Pure so the unit tests pin it against the same constants.
+fn check_htlc_timeout_window(timeout: u64, h: u64) -> Result<(), String> {
+    let lo = h
+        .checked_add(tnet_core::v03::HTLC_MIN_TIMEOUT_MARGIN)
+        .ok_or_else(|| "timeout window overflow".to_string())?;
+    let hi = h
+        .checked_add(tnet_core::v03::HTLC_MAX_TIMEOUT)
+        .ok_or_else(|| "timeout window overflow".to_string())?;
+    if timeout <= lo || timeout > hi {
+        return Err(format!("{timeout} outside ({lo}, {hi}]"));
+    }
+    Ok(())
+}
+
+/// The tx-path tip face: the create timeout window is judged against a
+/// REAL height, so an unusable tip is typed-fatal (exit 1) — unlike the
+/// read-only balance display, which degrades to a note. A tx built
+/// against a guessed height could mint a timeout the node refuses (or
+/// worse, one it accepts at the wrong boundary).
+fn tip_height_tx(node: &str) -> u64 {
+    let tip = rpc(node, serde_json::json!({"tip": null}));
+    if tip.get("rpc_err").is_some() {
+        eprintln!(
+            "FATAL: node unreachable: {}",
+            tip["rpc_err"].as_str().unwrap_or("?")
+        );
+        std::process::exit(1);
+    }
+    match tip["tip"]["height"].as_u64() {
+        Some(h) => h,
+        None => {
+            eprintln!(
+                "FATAL: node tip answer has no usable height — refusing to judge \
+                 the timeout window against a guessed height"
+            );
+            std::process::exit(1);
+        }
     }
 }
 
@@ -719,7 +957,7 @@ fn submit_tx(
     pk: &[u8],
     mut tx: tnet_core::v03::TxV03,
     cmd: &str,
-    tvidi: &str,
+    label: &str,
 ) -> bool {
     // The fee comes from the node's {"status"} face via the
     // SDK's uniform formula (base_fee 0 = fees inactive = the legacy 0; else
@@ -767,7 +1005,7 @@ fn submit_tx(
         }
     }
     tx.sig = sig;
-    submit_signed_tx(node, &tx, cmd, &format!("{tvidi} tVIDI"))
+    submit_signed_tx(node, &tx, cmd, label)
 }
 
 /// The submit-and-report face every command shares: encode the
@@ -1247,16 +1485,156 @@ fn fmt_atoms(atoms: u64) -> String {
 /// a broken/hostile endpoint streaming without a newline grew the buffer
 /// until OOM. Socket option failures are typed like every other transport
 /// failure, and a write timeout keeps a stalled node from hanging the CLI.
+// ---- node-RPC TLS client face (E6 parity with the pool/miner) ----------
+// The wallet dials the node exactly the way the pool does: the node's own
+// transport_tls module is path-included so the TLS stack and its pin
+// policy are one compiled shape across the family (same rustls/rcgen
+// pins). On a non-test network the node RPC is TLS-only on every face
+// including localhost (the node's boot face), so a wallet without this
+// client face cannot reach the chain at all. Pins come from TN_NODE_PIN
+// (comma-separated certificate fingerprint prefixes, sha256 hex16) — the
+// node prints its fingerprint on the startup line.
+#[path = "../../../../vidi-node/crates/tnet-node/src/transport_tls.rs"]
+// the module compiles whole (server face + gossip link included) so the TLS
+// stack stays one compiled shape across the family; the wallet only dials,
+// so its unused halves are silenced here — the node crate exercises them.
+#[allow(dead_code)]
+mod node_tls_stack;
+
+static NODE_TLS_FACE: std::sync::OnceLock<Option<std::sync::Arc<rustls::ClientConfig>>> =
+    std::sync::OnceLock::new();
+
+fn node_tls_face() -> Option<std::sync::Arc<rustls::ClientConfig>> {
+    NODE_TLS_FACE
+        .get_or_init(|| {
+            let tls_flag = match std::env::var("TN_NODE_TLS") {
+                Ok(v) => matches!(v.as_str(), "1" | "true" | "TRUE"),
+                // Non-test networks are TLS-only: the default flips with the
+                // network identity, exactly like the node's boot face.
+                Err(_) => tnet_core::keys::NETWORK != "vidi/test",
+            };
+            if !tls_flag {
+                return None;
+            }
+            let pins: Vec<String> = std::env::var("TN_NODE_PIN")
+                .unwrap_or_default()
+                .split(',')
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect();
+            let face = match node_tls_stack::client_face(&pins, tnet_core::keys::NETWORK) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("vidi-wallet FATAL: node TLS client face refused: {e}");
+                    std::process::exit(2);
+                }
+            };
+            match face.enforcement {
+                node_tls_stack::PinEnforcement::RefuseDial => {
+                    eprintln!(
+                        "vidi-wallet FATAL: network {} is TLS-only and TN_NODE_PIN is empty — \
+                         refusing to dial the node unpinned",
+                        tnet_core::keys::NETWORK
+                    );
+                    std::process::exit(2);
+                }
+                node_tls_stack::PinEnforcement::WarnAllow => {
+                    eprintln!(
+                        "vidi-wallet warn: TLS on with empty TN_NODE_PIN (testnet warn-allow; \
+                         the pin verifier refuses every peer cert without pins)"
+                    );
+                }
+                node_tls_stack::PinEnforcement::Enforce => {}
+            }
+            Some(face.config)
+        })
+        .clone()
+}
+
+/// One node-RPC connection: plain TCP with TLS off, pinned TLS 1.3 with the
+/// face on (handshake refusal is a typed rpc_err — never a plaintext
+/// fallback). The tls variant is intrinsically the bigger face (the rustls
+/// connection state); boxing it would heap-allocate every node dial for no
+/// benefit.
+#[allow(clippy::large_enum_variant)]
+enum NodeLink {
+    Plain(std::net::TcpStream),
+    Tls(rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>),
+}
+
+impl NodeLink {
+    fn set_timeouts(&self, d: std::time::Duration) -> Result<(), ()> {
+        match self {
+            NodeLink::Plain(s) => {
+                s.set_read_timeout(Some(d)).map_err(|_| ())?;
+                s.set_write_timeout(Some(d)).map_err(|_| ())
+            }
+            // The timeout rides the raw socket: rustls owns the framing, the
+            // socket owns the clock (the pool face does the same).
+            NodeLink::Tls(s) => {
+                s.sock.set_read_timeout(Some(d)).map_err(|_| ())?;
+                s.sock.set_write_timeout(Some(d)).map_err(|_| ())
+            }
+        }
+    }
+}
+
+impl std::io::Read for NodeLink {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            NodeLink::Plain(s) => s.read(buf),
+            NodeLink::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl std::io::Write for NodeLink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            NodeLink::Plain(s) => s.write(buf),
+            NodeLink::Tls(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            NodeLink::Plain(s) => s.flush(),
+            NodeLink::Tls(s) => s.flush(),
+        }
+    }
+}
+
+/// Dial the node with a bounded connect (a SYN-dropping path must not stall
+/// the wallet the way the miner's 2026-11-30 stall family did), then wrap
+/// the socket in the TLS face when one is configured.
+fn dial_node_link(addr: &str, connect_timeout: std::time::Duration) -> Option<NodeLink> {
+    let sock = match std::net::ToSocketAddrs::to_socket_addrs(addr) {
+        Ok(mut it) => it
+            .next()
+            .and_then(|a| std::net::TcpStream::connect_timeout(&a, connect_timeout).ok()),
+        Err(_) => None,
+    }?;
+    match node_tls_face() {
+        Some(cfg) => match node_tls_stack::client_handshake(sock, &cfg) {
+            Ok(s) => Some(NodeLink::Tls(s)),
+            Err(e) => {
+                eprintln!("vidi-wallet: node tls handshake failed: {e}");
+                None
+            }
+        },
+        None => Some(NodeLink::Plain(sock)),
+    }
+}
+
 fn rpc(node: &str, msg: serde_json::Value) -> serde_json::Value {
     const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
-    let Ok(s) = std::net::TcpStream::connect(node) else {
-        return serde_json::json!({"rpc_err": "connect failed"});
+    let mut s = match dial_node_link(node, TIMEOUT) {
+        Some(s) => s,
+        None => return serde_json::json!({"rpc_err": "connect failed"}),
     };
-    if s.set_read_timeout(Some(TIMEOUT)).is_err() || s.set_write_timeout(Some(TIMEOUT)).is_err() {
+    if s.set_timeouts(TIMEOUT).is_err() {
         return serde_json::json!({"rpc_err": "socket option failed"});
     }
-    let mut w = &s;
-    if w.write_all(format!("{}\n", msg).as_bytes()).is_err() {
+    if s.write_all(format!("{}\n", msg).as_bytes()).is_err() {
         return serde_json::json!({"rpc_err": "write failed"});
     }
     let r = BufReader::new(s);
@@ -1428,6 +1806,96 @@ mod tests {
             tnet_core::v03::tx_id_v03(&tx).unwrap(),
             tnet_core::v03::tx_id_v03(&back).unwrap()
         );
+    }
+
+    #[test]
+    fn htlc_tx_bodies_roundtrip_through_the_wire_face() {
+        // the three hand-built htlc faces the CLI submits must survive the
+        // node's decoder bit-for-bit (create carries recipient/amount/
+        // timeout; claim carries the secret; refund is the bare hash —
+        // the lazy common fields of kinds 8/9 are structurally zero, the
+        // exact face the state machine's apply re-checks)
+        let pk = vec![6u8; tnet_core::keys::PK_LEN];
+        let from = tnet_core::v03::addr_bytes_of_pk(&pk);
+        let to = tnet_core::v03::addr_bytes_of_pk(&vec![7u8; tnet_core::keys::PK_LEN]);
+        let hash = [0xA9u8; 32];
+        let secret = [0x53u8; 32];
+        let cases = [
+            (
+                tnet_core::v03::TX_KIND_HTLC_CREATE,
+                tnet_core::v03::HtlcFields {
+                    hash,
+                    secret: [0u8; 32],
+                    timeout: 500,
+                },
+                to,
+                7_000u64,
+            ),
+            (
+                tnet_core::v03::TX_KIND_HTLC_CLAIM,
+                tnet_core::v03::HtlcFields {
+                    hash,
+                    secret,
+                    timeout: 0,
+                },
+                [0u8; 33],
+                0u64,
+            ),
+            (
+                tnet_core::v03::TX_KIND_HTLC_REFUND,
+                tnet_core::v03::HtlcFields {
+                    hash,
+                    secret: [0u8; 32],
+                    timeout: 0,
+                },
+                [0u8; 33],
+                0u64,
+            ),
+        ];
+        for (kind, htlc, to33, amount) in cases {
+            let tx = tnet_core::v03::TxV03 {
+                htlc: Some(htlc),
+                kind,
+                from,
+                nonce: 1,
+                fee: 0,
+                to: to33,
+                amount,
+                ops: Vec::new(),
+                gov: None,
+                first_pk: Some(pk.clone()),
+                sig: vec![0u8; tnet_core::keys::SIG_LEN],
+            };
+            let face = tnet_core::v03::encode_tx_v03(&tx).unwrap();
+            let back = tnet_core::v03::decode_tx_v03(&face).unwrap();
+            assert_eq!(back, tx, "kind {kind} must roundtrip bit-for-bit");
+        }
+    }
+
+    #[test]
+    fn htlc_timeout_window_matches_the_state_machine() {
+        // the exact window the node's admission enforces ((h+10, h+43,200]):
+        // floor excluded, ceiling included — the same boundaries the
+        // state tests pin at h=10 (state_v03 htlc admission tests)
+        let h = 10u64;
+        let margin = tnet_core::v03::HTLC_MIN_TIMEOUT_MARGIN;
+        let max = tnet_core::v03::HTLC_MAX_TIMEOUT;
+        assert!(check_htlc_timeout_window(h + margin, h).is_err());
+        assert!(check_htlc_timeout_window(h + margin + 1, h).is_ok());
+        assert!(check_htlc_timeout_window(h + max, h).is_ok());
+        assert!(check_htlc_timeout_window(h + max + 1, h).is_err());
+        assert!(check_htlc_timeout_window(0, 0).is_err());
+        assert!(check_htlc_timeout_window(11, 0).is_ok());
+    }
+
+    #[test]
+    fn parse_hash32_is_exact_64_hex() {
+        let ok = "a1".repeat(32);
+        assert_eq!(parse_hash32(&ok).unwrap(), [0xa1; 32]);
+        assert!(parse_hash32("a1").is_err(), "too short must fail");
+        assert!(parse_hash32(&"zz".repeat(32)).is_err(), "bad hex must fail");
+        assert!(parse_hash32(&"a1".repeat(31)).is_err(), "31 bytes must fail");
+        assert!(parse_hash32(&"a1".repeat(33)).is_err(), "33 bytes must fail");
     }
 
     #[test]

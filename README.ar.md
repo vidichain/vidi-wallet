@@ -288,7 +288,7 @@ unreachable  → "node unreachable: …"               exit 1
 مكتفٍ ذاتيًا تمامًا لأوجهه غير المتصلة (`keygen`، `show`، `sign-file`)؛
 أما الأوجه المدعومة بعقدة (`balance`، `send`، `lock`، `unlock`، الحوكمة)
 فتحتاج إضافةً إلى ذلك عقدة من v0.3 على الأقل من
-[`vidi-node`](https://github.com/vidichain/vidi-node/)، وهي غير محزومة عمدًا.
+[`vidi-node`](../vidi-node/)، وهي غير محزومة عمدًا.
 
 رموز شبكة الاختبار لا قيمة لها.
 

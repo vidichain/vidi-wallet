@@ -61,6 +61,9 @@ const DEAD_NODE: &str = "127.0.0.1:1"; // nothing listens: the network never ans
 fn wallet_cli(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_vidi-wallet"))
         .args(args)
+        // the fake node below speaks PLAINTEXT line-JSON — pin the CLI's
+        // transport face down to plaintext for this test binary only
+        .env("TN_NODE_TLS", "0")
         .output()
         .unwrap_or_else(|e| panic!("spawn vidi-wallet {:?}: {e}", args));
     (

@@ -310,7 +310,7 @@ Toolchain-Versionen) aus, sodass jeder Download auf den exakten Baum
 zurückverfolgt werden kann, der ihn gebaut hat. Die Wallet-Binärdatei ist für
 ihre Offline-Faces (`keygen`, `show`, `sign-file`) vollständig eigenständig; die
 knotengestützten Faces (`balance`, `send`, `lock`, `unlock`, Governance) brauchen
-zusätzlich einen Knoten mindestens v0.3 aus [`vidi-node`](https://github.com/vidichain/vidi-node/), der
+zusätzlich einen Knoten mindestens v0.3 aus [`vidi-node`](../vidi-node/), der
 bewusst nicht mitgeliefert wird.
 
 Testnet-Token haben keinen Wert.

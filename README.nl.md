@@ -306,7 +306,7 @@ zodat elke download kan worden herleid tot de exacte boom die hem heeft gebouwd.
 Het wallet-binair bestand is volledig zelfstandig voor zijn offline-faces
 (`keygen`, `show`, `sign-file`); de door de node ondersteunde faces (`balance`,
 `send`, `lock`, `unlock`, governance) hebben bovendien een node van minstens v0.3
-uit [`vidi-node`](https://github.com/vidichain/vidi-node/) nodig, die bewust niet wordt meegebundeld.
+uit [`vidi-node`](../vidi-node/) nodig, die bewust niet wordt meegebundeld.
 
 Testnet-tokens hebben geen waarde.
 

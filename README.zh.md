@@ -263,7 +263,7 @@ monorepo 内有效），并在费用和治理构建器上依赖 `vidi-sdk`。
 每个安装程序都附带 `BUILD-INFO.txt`（git 提交、工具链版本），以便每次下载都能追溯到  
 构建它的确切源码树。钱包二进制对其离线面（`keygen`、`show`、`sign-file`）完全自  
 包含；节点支持的面（`balance`、`send`、`lock`、`unlock`、治理）额外需要来自  
-[`vidi-node`](https://github.com/vidichain/vidi-node/) 的至少 v0.3 节点，该节点故意不打包。
+[`vidi-node`](../vidi-node/) 的至少 v0.3 节点，该节点故意不打包。
 
 测试网代币没有任何价值。
 

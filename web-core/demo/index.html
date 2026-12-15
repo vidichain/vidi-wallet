@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIDI — offline transaction signer</title>
+<style>
+  :root { --ink:#141814; --paper:#e9ebe3; --card:#f4f5ef; --accent:#0a7d4f; --hair:#d6d8cd; --bad:#a03030; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; background:var(--paper); color:var(--ink); }
+  header { padding:18px 24px; border-bottom:2px solid var(--ink); }
+  header h1 { margin:0; font-size:18px; letter-spacing:.08em; }
+  .warn { margin:14px 24px 0; padding:10px 14px; border:1px dashed var(--bad); border-radius:6px; font-size:13px; }
+  main { margin:14px 24px 32px; }
+  section { background:var(--card); border:1px solid var(--hair); border-radius:8px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:15px; margin:0 0 8px; }
+  label { display:block; font-size:12px; color:#444; text-transform:uppercase; letter-spacing:.06em; margin:10px 0 4px; }
+  textarea, input { width:100%; padding:8px 10px; border:1px solid var(--hair); border-radius:4px; font-family:ui-monospace,monospace; font-size:12px; }
+  textarea { min-height:64px; }
+  button { margin-top:10px; background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:4px; cursor:pointer; font-size:14px; }
+  button.gray { background:#666; }
+  .out { margin-top:10px; padding:8px 10px; background:#fff; border-left:3px solid var(--accent); font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; word-break:break-all; display:none; }
+  .out.bad { border-left-color:var(--bad); }
+  .hint { font-size:12px; color:#666; margin-top:6px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:200px; }
+</style>
+</head>
+<body>
+<header><h1>VIDI — OFFLINE TRANSACTION SIGNER</h1></header>
+<p class="warn"><strong>Nothing leaves this page.</strong> The seed you paste lives in this tab's memory only — reload wipes it. Paste the seed, paste the JSON faces your node gives you, and this page hands you a signed transaction to submit through whatever channel you control. No server, no sync, no storage.</p>
+<main>
+  <section>
+    <h2>1 · Identity</h2>
+    <label>Seed (64 hex — 32 bytes; generate one, store it offline, never paste it anywhere else)</label>
+    <textarea id="seed" placeholder="2a2a…"></textarea>
+    <button class="gray" id="b-gen">Generate a fresh seed</button>
+    <button id="b-derive">Derive identity</button>
+    <div class="out" id="o-derive"></div>
+    <div class="hint">The seed derives the ML-DSA-87 keypair deterministically. Whoever holds the seed holds the coins.</div>
+  </section>
+
+  <section>
+    <h2>2 · Chain faces (paste from your node or its operator)</h2>
+    <div class="row">
+      <div>
+        <label>acct JSON (nonce + registered)</label>
+        <textarea id="acct" placeholder='{"acct":{"nonce":0,"registered":true,…}}'></textarea>
+      </div>
+      <div>
+        <label>status JSON (fee schedule)</label>
+        <textarea id="status" placeholder='{"status":{"base_fee":1000,…}}'></textarea>
+      </div>
+      <div>
+        <label>tip height</label>
+        <input id="tip" placeholder="5000">
+      </div>
+    </div>
+    <div class="out" id="o-faces"></div>
+  </section>
+
+  <section>
+    <h2>3 · Craft and sign</h2>
+    <div class="row">
+      <div>
+        <label>Operation</label>
+        <select id="op">
+          <option value="send">send</option>
+          <option value="htlc-create">htlc-create (lock coins behind a secret)</option>
+          <option value="htlc-claim">htlc-claim (reveal the secret)</option>
+          <option value="htlc-refund">htlc-refund (timeout arm)</option>
+        </select>
+      </div>
+      <div><label>To (vidi1…)</label><input id="to"></div>
+      <div><label>Amount (tVIDI)</label><input id="amount" placeholder="5"></div>
+    </div>
+    <div class="row">
+      <div><label>Hash (64 hex — create/claim/refund)</label><input id="hash"></div>
+      <div><label>Secret (64 hex — claim only)</label><input id="secret"></div>
+      <div><label>Timeout height (create only)</label><input id="timeout"></div>
+    </div>
+    <button id="b-price">Price the fee</button>
+    <button id="b-sign">Sign → transaction hex</button>
+    <div class="out" id="o-sign"></div>
+    <div class="hint">Submit the signed hex over your node's TLS RPC: {"submit":{"tx":"&lt;hex&gt;"}} — or hand it to the operator channel you trust. The chain state machine does the rest.</div>
+  </section>
+</main>
+<script type="module">
+import init, { derive, htlc_hash, check_timeout, fee_from_status, sign, registered } from './pkg/vidi_wallet_web.js';
+init();
+const $ = (id) => document.getElementById(id);
+const show = (id, text, ok=true) => { const o = $(id); o.style.display='block'; o.className = 'out' + (ok ? '' : ' bad'); o.textContent = text; };
+const seedOf = () => $('seed').value.trim();
+const argsOf = (fee=0) => JSON.stringify({
+  op: $('op').value, seed_hex: seedOf(), nonce: Number(JSON.parse($('acct').value||'{"acct":{"nonce":0}}')?.acct?.nonce ?? 0),
+  to: $('to').value.trim(), amount: $('amount').value.trim(), hash_hex: $('hash').value.trim(),
+  secret_hex: $('secret').value.trim(), timeout: Number($('timeout').value||0),
+  include_pk: (() => { try { return registered($('acct').value) === false; } catch { return true; } })(),
+  fee,
+});
+$('b-gen').onclick = () => {
+  const b = new Uint8Array(32); crypto.getRandomValues(b);
+  $('seed').value = [...b].map(x => x.toString(16).padStart(2,'0')).join('');
+  show('o-derive', 'fresh seed in the box — STORE IT OFFLINE NOW (this page will forget it on reload)', true);
+};
+$('b-derive').onclick = () => { try { show('o-derive', derive(seedOf())); } catch (e) { show('o-derive', String(e), false); } };
+$('b-price').onclick = () => {
+  try {
+    const a = argsOf(0); const fee = fee_from_status($('status').value, a);
+    show('o-sign', 'priced fee: ' + fee + ' atoms — click Sign to produce the transaction');
+    $('o-sign').dataset.fee = String(fee);
+  } catch (e) { show('o-sign', String(e), false); }
+};
+$('b-sign').onclick = () => {
+  try {
+    const fee = Number($('o-sign').dataset.fee || 0);
+    const hex = sign(argsOf(fee));
+    show('o-sign', 'signed tx (submit via {"submit":{"tx":"<hex>"}}):\n\n' + hex);
+  } catch (e) { show('o-sign', String(e), false); }
+};
+</script>
+</body>
+</html>

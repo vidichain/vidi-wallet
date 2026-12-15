@@ -1,0 +1,5 @@
+# The vidi-wallet Android signer core — its own mini-workspace (the NDK
+# target stays out of every default CI build; CI integration is a follow-up).
+[workspace]
+members = ["core"]
+resolver = "2"

@@ -46,7 +46,6 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -203,20 +202,151 @@ fn vidid_exe() -> PathBuf {
     }
 }
 
+// ---------------- node-RPC TLS client face (one compiled shape across the family) ----------------
+// The node's rpc face is TLS-only on the mainnet identity; every dial here
+// (and every wallet CLI child, via TN_NODE_PIN) rides the node's own
+// transport_tls module with the fingerprint the node prints on its
+// startup line.
+#[path = "../../../../vidi-node/crates/tnet-node/src/transport_tls.rs"]
+#[allow(dead_code)]
+mod node_tls_stack;
+
+static NODE_TLS_FACE: std::sync::OnceLock<Option<std::sync::Arc<rustls::ClientConfig>>> =
+    std::sync::OnceLock::new();
+
+fn node_tls_face() -> Option<std::sync::Arc<rustls::ClientConfig>> {
+    NODE_TLS_FACE
+        .get_or_init(|| {
+            let pins: Vec<String> = std::env::var("TN_NODE_PIN")
+                .unwrap_or_default()
+                .split(',')
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect();
+            let face = node_tls_stack::client_face(&pins, tnet_core::keys::NETWORK)
+                .unwrap_or_else(|e| panic!("node TLS client face refused: {e}"));
+            if !matches!(face.enforcement, node_tls_stack::PinEnforcement::Enforce) {
+                panic!(
+                    "network {} is TLS-only and TN_NODE_PIN is empty — the drill \
+                     must pin the node's fingerprint before dialing",
+                    tnet_core::keys::NETWORK
+                );
+            }
+            Some(face.config)
+        })
+        .clone()
+}
+
+#[allow(clippy::large_enum_variant)]
+enum NodeLink {
+    Plain(std::net::TcpStream),
+    Tls(rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>),
+}
+
+impl NodeLink {
+    fn set_timeouts(&self, d: Duration) -> Result<(), ()> {
+        match self {
+            NodeLink::Plain(s) => {
+                s.set_read_timeout(Some(d)).map_err(|_| ())?;
+                s.set_write_timeout(Some(d)).map_err(|_| ())
+            }
+            NodeLink::Tls(s) => {
+                s.sock.set_read_timeout(Some(d)).map_err(|_| ())?;
+                s.sock.set_write_timeout(Some(d)).map_err(|_| ())
+            }
+        }
+    }
+
+    /// Half-close the request side so the node closes first — the same
+    /// TIME_WAIT discipline on both faces (plaintext: TCP half-close; TLS:
+    /// close_notify + flush).
+    fn half_close(&mut self) {
+        match self {
+            NodeLink::Plain(s) => {
+                let _ = s.shutdown(std::net::Shutdown::Write);
+            }
+            NodeLink::Tls(s) => {
+                s.conn.send_close_notify();
+                let _ = s.flush();
+            }
+        }
+    }
+}
+
+impl std::io::Read for NodeLink {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            NodeLink::Plain(s) => s.read(buf),
+            NodeLink::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl std::io::Write for NodeLink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            NodeLink::Plain(s) => s.write(buf),
+            NodeLink::Tls(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            NodeLink::Plain(s) => s.flush(),
+            NodeLink::Tls(s) => s.flush(),
+        }
+    }
+}
+
+fn dial_node_link(addr: &str, connect_timeout: Duration) -> Option<NodeLink> {
+    let sock = std::net::ToSocketAddrs::to_socket_addrs(addr)
+        .ok()?
+        .next()
+        .and_then(|a| std::net::TcpStream::connect_timeout(&a, connect_timeout).ok())?;
+    match node_tls_face() {
+        Some(cfg) => match node_tls_stack::client_handshake(sock, &cfg) {
+            Ok(s) => Some(NodeLink::Tls(s)),
+            Err(e) => {
+                eprintln!("e2e: node tls handshake failed: {e}");
+                None
+            }
+        },
+        None => Some(NodeLink::Plain(sock)),
+    }
+}
+
+/// The node prints its TLS fingerprint on the startup line; the drill pins
+/// it for every wallet CLI child (TN_NODE_PIN) and for its own dials.
+fn node_fingerprint(stdout_path: &Path) -> String {
+    let text = std::fs::read_to_string(stdout_path).unwrap_or_default();
+    for line in text.lines() {
+        if let Some(idx) = line.find("fingerprint=") {
+            let fp = line[idx + "fingerprint=".len()..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
+            if fp.len() == 16 {
+                return fp.to_string();
+            }
+        }
+    }
+    panic!("node printed no TLS fingerprint line (stdout: {text})");
+}
+
 // ---------------- rpc helpers ----------------
 
 fn rpc_raw(addr: &str, request: &str) -> Value {
-    let stream = TcpStream::connect(addr).unwrap_or_else(|e| panic!("connect node rpc: {e}"));
-    stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
-    let mut stream = stream;
-    stream.write_all(request.as_bytes()).expect("write rpc");
-    stream.write_all(b"\n").expect("write rpc nl");
-    stream.flush().expect("flush rpc");
-    let _ = stream.shutdown(std::net::Shutdown::Write);
-    let mut r = BufReader::new(stream);
+    let mut s = dial_node_link(addr, Duration::from_secs(30))
+        .unwrap_or_else(|| panic!("connect node rpc failed for {request}"));
+    s.set_timeouts(Duration::from_secs(30)).expect("rpc socket options");
+    s.write_all(request.as_bytes()).expect("write rpc");
+    s.write_all(b"\n").expect("write rpc nl");
+    s.flush().expect("flush rpc");
+    let mut r = BufReader::new(s);
     let mut line = String::new();
     r.read_line(&mut line)
         .unwrap_or_else(|e| panic!("read rpc response for {request}: {e}"));
+    // half-close so the node closes first (the TIME_WAIT discipline)
+    r.get_mut().half_close();
     // Drain to EOF before dropping - the node then closes first, so
     // this client never lands in TIME_WAIT on its ephemeral port (Windows
     // reuses the same source port for the next connect to the same node
@@ -541,6 +671,11 @@ fn e2e_wallet_cli_send_full_chain() {
     std::fs::create_dir_all(&dir).expect("data dir");
     let (out1, err1) = kid.spawn_node(&dir, "127.0.0.1:0", "127.0.0.1:0", "node-1");
     let rpc = wait_listening_port(&out1, "node rpc listening on ", &err1, 60);
+    // pin the node's TLS fingerprint before ANY dial (the e2e's own and
+    // every wallet CLI child's — children inherit this process env)
+    let fp = node_fingerprint(&out1);
+    std::env::set_var("TN_NODE_TLS", "1");
+    std::env::set_var("TN_NODE_PIN", &fp);
     let anchor = genesis_anchor().expect("genesis anchor");
     assert_eq!(tip_of(&rpc), (0, to_hex(&anchor)), "fresh node at the anchor");
 

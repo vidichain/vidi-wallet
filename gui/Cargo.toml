@@ -1,0 +1,10 @@
+# The vidi-wallet desktop GUI — its own mini-workspace so the tauri stack
+# stays out of the wallet family's default CI build (the Linux CI runner has
+# no webkit2gtk; the GUI joins CI only through a dedicated job later).
+[workspace]
+members = ["src-tauri"]
+resolver = "2"
+
+[profile.release]
+strip = true
+lto = true

@@ -294,7 +294,7 @@ Každý inštalátor dodáva `BUILD-INFO.txt` (git commit, verzie toolchainu), a
 každé stiahnutie dalo vystopovať k presnému stromu, ktorý ho zostavil. Binárka
 peňaženky je plne sebestačná pre svoje offline strany (`keygen`, `show`,
 `sign-file`); strany podporované uzlom (`balance`, `send`, `lock`, `unlock`,
-governance) navyše potrebujú uzol aspoň v0.3 z [`vidi-node`](https://github.com/vidichain/vidi-node/),
+governance) navyše potrebujú uzol aspoň v0.3 z [`vidi-node`](../vidi-node/),
 ktorý sa zámerne nepribaľuje.
 
 Tokeny testnetu nemajú žiadnu hodnotu.

@@ -308,7 +308,7 @@ così ogni download può essere ricondotto all'albero esatto che l'ha costruito.
 binario del portafoglio è completamente autosufficiente per le sue facce offline
 (`keygen`, `show`, `sign-file`); le facce supportate dal nodo (`balance`, `send`,
 `lock`, `unlock`, governance) richiedono inoltre un nodo almeno v0.3 da
-[`vidi-node`](https://github.com/vidichain/vidi-node/), che deliberatamente non è incluso.
+[`vidi-node`](../vidi-node/), che deliberatamente non è incluso.
 
 I token del testnet non hanno valore.
 

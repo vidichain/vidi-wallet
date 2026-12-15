@@ -304,7 +304,7 @@ dzięki czemu każde pobranie można prześledzić do dokładnego drzewa, które
 zbudowało. Binarka portfela jest w pełni samowystarczalna dla swoich fejsów
 offline (`keygen`, `show`, `sign-file`); fejsy oparte na węźle (`balance`,
 `send`, `lock`, `unlock`, zarządzanie) dodatkowo potrzebują węzła co najmniej
-v0.3 z [`vidi-node`](https://github.com/vidichain/vidi-node/), który celowo nie jest dołączany.
+v0.3 z [`vidi-node`](../vidi-node/), który celowo nie jest dołączany.
 
 Tokeny testnetowe nie mają wartości.
 
