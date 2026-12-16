@@ -2,7 +2,7 @@
 
 **Idiomas:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Linha de base da tradução: sincronizada com [README.md](README.md) em 2026-12-13; o texto canônico em inglês é a autoridade.
+> Linha de base da tradução: sincronizada com [README.md](README.md) em 2026-12-17; o texto canônico em inglês é a autoridade.
 
 **Guarde e mova VIDI com chaves ML-DSA-87 (FIPS 204)** — não há ECDSA em
 lugar nenhum da pilha. Esta é a aplicação de carteira do projeto de lançamento
@@ -63,6 +63,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Os arquivos de chave são segredos — nunca os commite (o `.gitignore` exclui
 `*.key`).
+
+Conectar-se a um nó fora da sua máquina usa TLS fixado (pinned) no mainnet — defina `TN_NODE_PIN` antes de apontar a carteira para um nó remoto (ver §10).
 
 ---
 
@@ -201,7 +203,7 @@ apenas uma conveniência de exibição; as transações sempre carregam atoms ex
 |---|---|
 | 0 | sucesso (implícito — o comando imprime seu resultado e retorna); a nota "sem resposta de acct" do `balance` é um desfecho de leitura com face de sucesso |
 | 1 | keygen recusando sobrescrever; nenhuma resposta `acct` utilizável ao montar uma tx; nó inalcançável no envio; uma transação recusada pelo nó |
-| 2 | erros de uso / argumentos — comando desconhecido, aridade errada, uma flag num slot posicional, um valor malformado, um endereço ruim, um parâmetro de governança desconhecido, um id de proposta ruim, JSON de prova não analisável; também uma falha de assinatura que não seja falha de autoverificação, e falha de ingestão de taxa |
+| 2 | erros de uso / argumentos — comando desconhecido, aridade errada, uma flag num slot posicional, um valor malformado, um endereço ruim, um parâmetro de governança desconhecido, um id de proposta ruim, JSON de prova não analisável; também uma falha de assinatura que não seja falha de autoverificação, e falha de ingestão de taxa, e a recusa de discagem sem pin em rede somente-TLS (`TN_NODE_PIN` não definido em uma rede que não seja de teste) |
 | 3 | a autoverificação falhou (nunca enviamos uma assinatura que não pudemos verificar); divergência na reassinatura paranoica / reconstrução |
 | 4 | falhas de face de chave — portão de permissões, arquivo de chave ilegível, conteúdo de chave inválido, arquivo de chave não gravável, arquivo de entrada ilegível, CSPRNG indisponível |
 
@@ -216,9 +218,12 @@ tabela de comandos no stderr e sai com 2.
 | var | padrão | significado |
 |---|---|---|
 | `TN_WALLET_PARANOID` | não definido | defina com qualquer valor para habilitar as verificações duplas paranoicas (reassinar txs de valor / reconstruir txs de governança; qualquer divergência sai com 3, nada é enviado) |
+| `TN_NODE_TLS` | automático | transporte para o RPC do nó: não definido significa TLS em toda rede que não seja de teste e texto plano em `vidi/test`; `1` força TLS, `0` força texto plano (um nó de mainnet recusa texto plano — não existe fallback silencioso) |
+| `TN_NODE_PIN` | vazio | impressões digitais de certificado em que a carteira confia, separadas por vírgulas — os primeiros 16 caracteres hexadecimais do SHA-256 sobre o DER completo do certificado do nó. Obrigatório no mainnet: sem ele, todo comando online se recusa a discar (exit 2) |
 
 ## 10. Compatibilidade com o nó
 
+- **O mainnet é somente TLS, e a carteira disca com pin ou não disca de forma alguma.** Um nó que não é de teste recusa dialers RPC em texto plano, e a carteira se recusa a discar sem pin: sem `TN_NODE_PIN`, todo comando online sai com 2 e `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Essa recusa é o design fail-closed funcionando, não um erro para contornar — defina o pin. Cada nó imprime a própria impressão digital na sua linha de inicialização; o valor é estável entre reinícios. Para o relé RPC público (`relay.vidichain.com:9211`) o pin é publicado na página de downloads do vidi-node sob «Mainnet identity — gossip and RPC pins». A GUI carrega a mesma regra — cole a impressão digital no seu campo de pin TLS.
 - Superfície de transação: **apenas a face v0.3** (`TxV03` — transferências,
   `lock`/`unlock` de stake, governança). Nós mais antigos recusam a face v0.3 por
   design — fail-closed. A face de fio v0.2 sumiu, corte duro, sem leitura dupla.

@@ -2,7 +2,7 @@
 
 **언어:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> 번역 기준선: 2026-12-13에 [README.md](README.md)와 동기화되었으며, 영어 정본이 우선합니다.
+> 번역 기준선: 2026-12-17에 [README.md](README.md)와 동기화되었으며, 영어 정본이 우선합니다.
 
 **ML-DSA-87(FIPS 204) 키로 VIDI를 보관하고 이동합니다** — 스택 어디에도  
 ECDSA는 없습니다. 이것은 VIDI 공정 출시 프로젝트의 지갑 애플리케이션입니다. 통신하는 노드는  
@@ -62,6 +62,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 키 파일은 비밀입니다 — 절대 커밋하지 마십시오(`.gitignore`가 `*.key`를 제외합니다  
 ).
+
+머신 밖의 노드에 연결할 때는 메인넷에서 핀으로 고정된 TLS를 사용합니다 — 지갑을 원격 노드에 향하게 하기 전에 `TN_NODE_PIN`을 설정하십시오(§10 참조).
 
 ---
 
@@ -191,7 +193,7 @@ unreachable  → "node unreachable: …"               exit 1
 |---|---|
 | 0 | 성공(암묵적 — 명령이 결과를 출력하고 반환). `balance`의 "acct 응답 없음" 안내는 성공 면의 읽기 전용 결과 |
 | 1 | keygen의 덮어쓰기 거부, tx 구축 시 사용 가능한 `acct` 응답 없음, 제출 시 노드 도달 불가, 노드가 거부한 트랜잭션 |
-| 2 | 사용법/인자 오류 — 알 수 없는 명령, 잘못된 인자 수, 위치 슬롯의 플래그, 잘못된 금액, 잘못된 주소, 알 수 없는 거버넌스 매개변수, 잘못된 제안 id, 파싱 불가능한 증거 JSON. 또한 자체 검증 실패가 아닌 서명 실패, 그리고 수수료 섭취 실패 |
+| 2 | 사용법/인자 오류 — 알 수 없는 명령, 잘못된 인자 수, 위치 슬롯의 플래그, 잘못된 금액, 잘못된 주소, 알 수 없는 거버넌스 매개변수, 잘못된 제안 id, 파싱 불가능한 증거 JSON. 또한 자체 검증 실패가 아닌 서명 실패, 그리고 수수료 섭취 실패, TLS 전용 네트워크의 핀 없는 다이얼 거부(테스트가 아닌 네트워크에서 `TN_NODE_PIN` 미설정) |
 | 3 | 자체 검증 실패(검증할 수 없는 서명은 결코 내보내지 않음), 편집증적 이중 서명/재구축 불일치 |
 | 4 | 키 면 실패 — 권한 게이트, 읽을 수 없는 키 파일, 잘못된 키 내용, 쓸 수 없는 키 파일, 읽을 수 없는 입력 파일, CSPRNG 사용 불가 |
 
@@ -205,9 +207,12 @@ unreachable  → "node unreachable: …"               exit 1
 | 변수 | 기본값 | 의미 |
 |---|---|---|
 | `TN_WALLET_PARANOID` | 미설정 | 임의의 값으로 설정하면 편집증적 이중 검사 활성화(가치 tx 재서명 / 거버넌스 tx 재구축, 어떤 차이든 종료 코드 3, 아무것도 제출되지 않음) |
+| `TN_NODE_TLS` | 자동 | 노드 RPC의 전송 방식: 미설정이면 테스트가 아닌 네트워크는 모두 TLS, `vidi/test`는 평문입니다. `1`은 TLS 강제, `0`은 평문 강제(메인넷 노드는 평문을 거부합니다 — 조용한 폴백은 존재하지 않습니다) |
+| `TN_NODE_PIN` | 빈 값 | 지갑이 신뢰하는 인증서 지문 목록(쉼표 구분) — 노드 인증서 전체 DER에 대한 SHA-256의 처음 16자리 16진수. 메인넷에서는 필수입니다: 미설정이면 모든 온라인 명령이 다이얼을 거부합니다(종료 코드 2) |
 
 ## 10. 노드 호환성
 
+- **메인넷은 TLS 전용이며, 지갑은 핀을 맞춰 다이얼하거나 아예 다이얼하지 않습니다.** 테스트가 아닌 노드는 평문 RPC 다이얼러를 거부하고, 지갑도 핀 없는 다이얼을 거부합니다: `TN_NODE_PIN`이 없으면 모든 온라인 명령이 종료 코드 2로 `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`를 출력하며 끝납니다. 이 거부는 fail-closed 설계가 제대로 작동하는 것이지, 우회해야 할 오류가 아닙니다 — 핀을 설정하십시오. 각 노드는 시작 줄에 자신의 지문을 출력하며, 그 값은 재시작해도 동일합니다. 공개 RPC 릴레이(`relay.vidichain.com:9211`)의 핀은 vidi-node 다운로드 페이지의 「Mainnet identity — gossip and RPC pins」에 게시되어 있습니다. GUI도 같은 규칙을 따릅니다 — 지문을 GUI의 TLS 핀 필드에 붙여 넣으십시오.
 - 트랜잭션 면: **v0.3 면만**(`TxV03` — 송금, 스테이크 `lock`/`unlock`  
   , 거버넌스). 구형 노드는 설계상 v0.3 면을 거부합니다 — fail-closed. v0.2  
   와이어 면은 사라졌고, 하드 컷이며, 이중 읽기가 없습니다.  

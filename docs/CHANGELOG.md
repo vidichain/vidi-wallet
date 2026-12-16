@@ -1,3 +1,4 @@
 - Added the HTLC escrow commands `htlc-create` / `htlc-claim` / `htlc-refund` (tx kinds 7/8/9) with the P2P escrow workflow doc; local admission gates mirror the node exactly (timeout window `(tip+10, tip+43200]`, nonzero hash, exact 64-hex fields).
 - The wallet dials the node over pinned TLS 1.3 on the mainnet identity (the node's own transport_tls stack, path-included; pins via `TN_NODE_PIN`, plaintext still selectable with `TN_NODE_TLS=0` for plaintext test faces).
 - v0.1.1: the release rebuild on the TLS-era mainnet face — TLS-pinned node dialing (TN_NODE_PIN), the HTLC escrow commands, and the GUI shell; replaces the pre-TLS staged binaries.
+- v0.1.2: the mainnet dialing doc — the README states the TLS-only unpinned-dial refusal (exit 2), the TN_NODE_TLS / TN_NODE_PIN environment rows, where each node fingerprint comes from, and points CLI and GUI users at the published relay pin; no code change.

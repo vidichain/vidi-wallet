@@ -2,7 +2,7 @@
 
 **Jezici:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Osnova prijevoda: usklađeno s [README.md](README.md) 2026-12-13; engleski kanonski tekst je mjerodavan.
+> Osnova prijevoda: usklađeno s [README.md](README.md) 2026-12-17; engleski kanonski tekst je mjerodavan.
 
 **Držite i prenosite VIDI s ML-DSA-87 (FIPS 204) ključevima** — ECDSA ne postoji
 nigdje u stacku. Ovo je aplikacija novčanika projekta poštenog lansiranja VIDI;
@@ -63,6 +63,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Datoteke ključeva su tajne — nikada ih ne commitajte (`.gitignore` isključuje
 `*.key`).
+
+Povezivanje s čvorom izvan vašeg računala na mainnetu ide preko pinned TLS-a — postavite `TN_NODE_PIN` prije nego usmjerite novčanik na udaljeni čvor (vidi §10).
 
 ---
 
@@ -201,7 +203,7 @@ pogodnost prikaza; transakcije uvijek nose točne atome.
 |---|---|
 | 0 | uspjeh (implicitan — naredba ispisuje svoj rezultat i vraća se); napomena „no acct answer" u `balance` je ishod samo za čitanje na faceu uspjeha |
 | 1 | keygen odbija prepisivanje; nema upotrebljivog `acct` odgovora pri gradnji tx-a; čvor nedostupan pri submit; transakcija koju je čvor odbio |
-| 2 | usage / pogreške argumenata — nepoznata naredba, pogrešan broj argumenata, zastavica u pozicijskom mjestu, neispravan iznos, loša adresa, nepoznat parametar upravljanja, loš id prijedloga, neparsabilan JSON dokaza; također neuspjeh potpisivanja koji nije neuspjeh self-verifyja, i neuspjeh prihvata naknade |
+| 2 | usage / pogreške argumenata — nepoznata naredba, pogrešan broj argumenata, zastavica u pozicijskom mjestu, neispravan iznos, loša adresa, nepoznat parametar upravljanja, loš id prijedloga, neparsabilan JSON dokaza; također neuspjeh potpisivanja koji nije neuspjeh self-verifyja, i neuspjeh prihvata naknade, te odbij spajanja bez pina na mreži koja je samo-TLS (`TN_NODE_PIN` nepostavljen na mreži koja nije test) |
 | 3 | self-verify nije uspio (nikada ne isporučiti potpis koji nismo mogli provjeriti); neslaganje paranoičnog dvostrukog potpisa / ponovne gradnje |
 | 4 | neuspjesi facea ključa — gate dopuštenja, nečitljiva datoteka ključa, nevaljan sadržaj ključa, nezapisiva datoteka ključa, nečitljiva ulazna datoteka, CSPRNG nedostupan |
 
@@ -216,9 +218,12 @@ ispisuje tablicu naredbi na stderr i izlazi s 2.
 | varijabla | zadano | značenje |
 |---|---|---|
 | `TN_WALLET_PARANOID` | nepostavljena | postavite na bilo koju vrijednost da omogućite paranoične dvostruke provjere (ponovno potpisivanje tx-ova vrijednosti / ponovna gradnja tx-ova upravljanja; svako odstupanje izlazi s 3, ništa se ne podnosi) |
+| `TN_NODE_TLS` | automatski | prijenos za RPC čvora: nepostavljeno znači TLS na svakoj mreži koja nije test i običan tekst na `vidi/test`; `1` forsira TLS, `0` forsira običan tekst (čvor na mainnetu odbija običan tekst — nema tihog pada na niže) |
+| `TN_NODE_PIN` | prazno | fingerprinti certifikata kojima novčanik vjeruje, odvojeni zarezima — prvih 16 heksadekadskih znakova SHA-256 nad punim DER-om certifikata čvora. Obvezno na mainnetu: bez njega svaka online naredba odbija se spojiti (exit 2) |
 
 ## 10. Kompatibilnost s čvorom
 
+- **Mainnet je samo-TLS, a novčanik se spaja s pinom ili uopće ne spaja.** Čvor koji nije test odbija plaintext RPC dialere, i novčanik odbija spajanje bez pina: bez `TN_NODE_PIN` svaka online naredba izlazi s 2 i porukom `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Taj odbij je fail-closed dizajn na djelu, a ne greška za zaobići — postavite pin. Svaki čvor ispisuje svoj fingerprint u retku pokretanja; vrijednost je stabilna kroz ponovna pokretanja. Za javni RPC relej (`relay.vidichain.com:9211`) pin je objavljen na stranici za preuzimanje vidi-nodea pod «Mainnet identity — gossip and RPC pins». GUI nosi isto pravilo — zalijepite fingerprint u njegovo TLS pin polje.
 - Transakcijski face: **samo v0.3 face** (`TxV03` — prijenosi, stake
   `lock`/`unlock`, upravljanje). Stariji čvorovi odbijaju v0.3 face po dizajnu —
   fail-closed. v0.2 wire face je nestao, tvrdi rez, bez dual-reada.

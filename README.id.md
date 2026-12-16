@@ -2,7 +2,7 @@
 
 **Bahasa:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Dasar terjemahan: disinkronkan dengan [README.md](README.md) pada 2026-12-13; versi kanonis bahasa Inggris adalah yang berlaku.
+> Dasar terjemahan: disinkronkan dengan [README.md](README.md) pada 2026-12-17; versi kanonis bahasa Inggris adalah yang berlaku.
 
 **Simpan dan pindahkan VIDI dengan kunci ML-DSA-87 (FIPS 204)** — tidak
 ada ECDSA di mana pun dalam tumpukan. Ini adalah aplikasi dompet dari
@@ -65,6 +65,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 File kunci adalah rahasia — jangan pernah commit (`.gitignore`
 mengecualikan `*.key`).
+
+Terhubung ke node di luar mesin Anda menggunakan TLS yang dipin di mainnet — atur `TN_NODE_PIN` sebelum mengarahkan dompet ke node jarak jauh (lihat §10).
 
 ---
 
@@ -210,7 +212,7 @@ penandatanganan apa pun.
 |---|---|
 | 0 | sukses (implisit — perintah mencetak hasilnya dan kembali); catatan "no acct answer" dari `balance` adalah hasil baca-saja pada wajah sukses |
 | 1 | keygen menolak menimpa; tidak ada jawaban `acct` yang dapat digunakan saat membangun tx; node tidak dapat dijangkau saat pengiriman; transaksi ditolak oleh node |
-| 2 | kesalahan penggunaan / argumen — perintah tidak dikenal, aritas salah, flag di slot posisional, jumlah cacat, alamat buruk, parameter tata kelola tidak dikenal, id proposal buruk, JSON bukti tidak dapat diurai; juga kegagalan penandatanganan yang bukan kegagalan verifikasi-sendiri, dan kegagalan penyerapan biaya |
+| 2 | kesalahan penggunaan / argumen — perintah tidak dikenal, aritas salah, flag di slot posisional, jumlah cacat, alamat buruk, parameter tata kelola tidak dikenal, id proposal buruk, JSON bukti tidak dapat diurai; juga kegagalan penandatanganan yang bukan kegagalan verifikasi-sendiri, dan kegagalan penyerapan biaya, dan penolakan dial tanpa pin pada jaringan hanya-TLS (`TN_NODE_PIN` tidak disetel pada jaringan non-test) |
 | 3 | verifikasi-sendiri gagal (jangan pernah mengirim tanda tangan yang tidak dapat kami verifikasi); ketidakcocokan double-sign / pembangunan ulang paranoid |
 | 4 | kegagalan wajah kunci — gerbang izin, file kunci tidak terbaca, isi kunci tidak valid, file kunci tidak dapat ditulis, file masukan tidak terbaca, CSPRNG tidak tersedia |
 
@@ -226,9 +228,12 @@ keluar 2.
 | var | default | arti |
 |---|---|---|
 | `TN_WALLET_PARANOID` | tidak disetel | setel ke nilai apa pun untuk mengaktifkan pemeriksaan ganda paranoid (tanda tangani ulang tx nilai / bangun ulang tx tata kelola; perbedaan apa pun keluar 3, tidak ada yang dikirim) |
+| `TN_NODE_TLS` | otomatis | transport untuk RPC node: tidak disetel berarti TLS di setiap jaringan non-test dan plaintext di `vidi/test`; `1` memaksa TLS, `0` memaksa plaintext (node mainnet menolak plaintext — tidak ada fallback senyap) |
+| `TN_NODE_PIN` | kosong | sidik jari sertifikat yang dipercaya dompet, dipisahkan koma — 16 karakter heksadesimal pertama dari SHA-256 atas DER lengkap sertifikat node. Wajib di mainnet: tanpanya setiap perintah online menolak melakukan dial (exit 2) |
 
 ## 10. Kompatibilitas node
 
+- **Mainnet hanya-TLS, dan dompet melakukan dial dengan pin atau tidak sama sekali.** Node non-test menolak dialer RPC plaintext, dan dompet menolak dial tanpa pin: tanpa `TN_NODE_PIN`, setiap perintah online keluar dengan 2 dan pesan `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Penolakan itu adalah desain fail-closed yang bekerja, bukan kesalahan untuk diakali — atur pinnya. Setiap node mencetak sidik jarinya sendiri di baris startup-nya; nilainya stabil di antara restart. Untuk relay RPC publik (`relay.vidichain.com:9211`) pinnya dipublikasikan di halaman unduhan vidi-node di bawah «Mainnet identity — gossip and RPC pins». GUI membawa aturan yang sama — tempel sidik jari ke bidang pin TLS-nya.
 - Permukaan transaksi: **hanya wajah v0.3** (`TxV03` — transfer, stake
   `lock`/`unlock`, tata kelola). Node lama menolak wajah v0.3 secara
   desain — fail-closed. Wajah kabel v0.2 sudah hilang, potong keras,

@@ -2,7 +2,7 @@
 
 **Limbi:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Linie de bază a traducerii: sincronizat cu [README.md](README.md) la 2026-12-13; originalul englez canonic este autoritar.
+> Linie de bază a traducerii: sincronizat cu [README.md](README.md) la 2026-12-17; originalul englez canonic este autoritar.
 
 **Păstrați și mutați VIDI cu chei ML-DSA-87 (FIPS 204)** — nu există ECDSA
 nicăieri în stivă. Aceasta este aplicația de portofel a proiectului de lansare
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Fișierele de cheie sunt secrete — nu le confirmați niciodată în git (`.gitignore`
 exclude `*.key`).
+
+Conectarea la un nod în afara mașinii tale rulează pe TLS fixat (pinned) pe mainnet — setează `TN_NODE_PIN` înainte să îndrepți portofelul către un nod la distanță (vezi §10).
 
 ---
 
@@ -205,7 +207,7 @@ doar o comoditate de afișare; tranzacțiile poartă întotdeauna atoms exacți.
 |---|---|
 | 0 | succes (implicit — comanda își afișează rezultatul și revine); nota „no acct answer" a `balance` este un rezultat de succes doar-citire |
 | 1 | keygen refuză să suprascrie; niciun răspuns `acct` utilizabil la construirea unui tx; nod inaccesibil la trimitere; o tranzacție refuzată de nod |
-| 2 | erori de utilizare/argumente — comandă necunoscută, aritate greșită, un steag într-un slot pozițional, o sumă malformată, o adresă proastă, un parametru de guvernanță necunoscut, un id de propunere prost, JSON de dovezi neparsabil; de asemenea un eșec de semnare care nu este un eșec de auto-verificare și un eșec de preluare a comisionului |
+| 2 | erori de utilizare/argumente — comandă necunoscută, aritate greșită, un steag într-un slot pozițional, o sumă malformată, o adresă proastă, un parametru de guvernanță necunoscut, un id de propunere prost, JSON de dovezi neparsabil; de asemenea un eșec de semnare care nu este un eșec de auto-verificare și un eșec de preluare a comisionului, și refuzul apelului fără pin pe rețea doar-TLS (`TN_NODE_PIN` nesetat pe o rețea care nu este de test) |
 | 3 | auto-verificarea a eșuat (nu livrați niciodată o semnătură pe care nu ați putut-o verifica); nepotrivire de dublă-semnare/Reconstruire paranoică |
 | 4 | eșecuri ale feței cheii — poarta de permisiuni, fișier de cheie ilizibil, conținut de cheie invalid, fișier de cheie nescriibil, fișier de intrare ilizibil, CSPRNG indisponibil |
 
@@ -220,9 +222,12 @@ tabelul de comenzi pe stderr și iese cu 2.
 | variabilă | implicit | semnificație |
 |---|---|---|
 | `TN_WALLET_PARANOID` | nesetată | setați la orice valoare pentru a activa duble verificări paranoice (re-semna tx de valoare / reconstrui tx de guvernanță; orice divergență iese cu 3, nimic trimis) |
+| `TN_NODE_TLS` | automat | transport pentru RPC-ul nodului: nesetat înseamnă TLS pe fiecare rețea care nu este de test și text clar pe `vidi/test`; `1` forțează TLS, `0` forțează textul clar (un nod mainnet refuză textul clar — nu există fallback silențios) |
+| `TN_NODE_PIN` | gol | amprente de certificate în care portofelul are încredere, separate prin virgule — primele 16 caractere hexazecimale ale SHA-256 peste DER-ul complet al certificatului nodului. Obligatoriu pe mainnet: fără el, fiecare comandă online refuză să sune (exit 2) |
 
 ## 10. Compatibilitate cu nodul
 
+- **Mainnet-ul este doar-TLS, iar portofelul sună cu pin sau deloc.** Un nod care nu este de test refuză dialere RPC în text clar, iar portofelul refuză să sune fără pin: fără `TN_NODE_PIN`, fiecare comandă online iese cu 2 și `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Acel refuz este design-ul fail-closed funcționând, nu o eroare de ocolit — setează pin-ul. Fiecare nod își tipărește propria amprentă în linia sa de pornire; valoarea este stabilă între reporniri. Pentru releul RPC public (`relay.vidichain.com:9211`) pin-ul este publicat pe pagina de descărcări vidi-node sub «Mainnet identity — gossip and RPC pins». GUI poartă aceeași regulă — lipește amprenta în câmpul său de pin TLS.
 - Suprafața de tranzacții: **doar fața v0.3** (`TxV03` — transferuri, miză
   `lock`/`unlock`, guvernanță). Nodurile mai vechi refuză fața v0.3 prin design —
   fail-closed. Fața de fir v0.2 a dispărut, tăiere dură, fără citire dublă.

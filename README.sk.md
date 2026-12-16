@@ -2,7 +2,7 @@
 
 **Jazyky:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Základ prekladu: zosynchronizované s [README.md](README.md) dňa 2026-12-13; anglický kanonický text je autoritatívny.
+> Základ prekladu: zosynchronizované s [README.md](README.md) dňa 2026-12-17; anglický kanonický text je autoritatívny.
 
 **Uchovávajte a presúvajte VIDI s kľúčmi ML-DSA-87 (FIPS 204)** — v celom
 zásobníku nie je nikde ECDSA. Toto je peňaženková aplikácia projektu
@@ -62,6 +62,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 ```
 
 Súbory kľúčov sú tajné — nikdy ich necommitujte (`.gitignore` vylučuje `*.key`).
+
+Pripájanie k uzlu mimo vášho stroja jazdí na mainnete na pripnutom TLS — nastavte `TN_NODE_PIN`, predtým než navediete peňaženku na vzdialený uzol (pozri §10).
 
 ---
 
@@ -198,7 +200,7 @@ skrátené — len pohodlie zobrazenia; transakcie vždy nesú presné atoms.
 |---|---|
 | 0 | úspech (implicitný — príkaz vypíše svoj výsledok a vráti sa); poznámka `balance` „no acct answer" je úspešný výsledok len na čítanie |
 | 1 | keygen odmieta prepísať; žiadna použiteľná odpoveď `acct` pri zostavovaní tx; uzol nedostupný pri odoslaní; transakcia odmietnutá uzlom |
-| 2 | chyby používania/argumentov — neznámy príkaz, nesprávna arita, prepínač v pozičnom slote, zle tvarovaná suma, zlá adresa, neznámy governance parameter, zlé id návrhu, neparsovateľný JSON dôkazov; tiež zlyhanie podpisu, ktoré nie je zlyhaním samooverenia, a zlyhanie prijatia poplatku |
+| 2 | chyby používania/argumentov — neznámy príkaz, nesprávna arita, prepínač v pozičnom slote, zle tvarovaná suma, zlá adresa, neznámy governance parameter, zlé id návrhu, neparsovateľný JSON dôkazov; tiež zlyhanie podpisu, ktoré nie je zlyhaním samooverenia, a zlyhanie prijatia poplatku, a odmietnutie vytáčania bez pinu v sieti len-TLS (`TN_NODE_PIN` nenastavené v netestovej sieti) |
 | 3 | samooverenie zlyhalo (nikdy neodosielajte podpis, ktorý ste nedokázali overiť); nezhoda paranoidného dvojitého podpisu / prestavby |
 | 4 | zlyhania kľúčovej strany — brána povolení, nečitateľný súbor kľúča, neplatný obsah kľúča, nezapisovateľný súbor kľúča, nečitateľný vstupný súbor, CSPRNG nedostupné |
 
@@ -213,9 +215,12 @@ vypíše tabuľku príkazov na stderr a skončí s 2.
 | premenná | predvolené | význam |
 |---|---|---|
 | `TN_WALLET_PARANOID` | nenastavená | nastavte na akúkoľvek hodnotu na zapnutie paranoidných dvojitých kontrol (znova podpísať hodnotové tx / prestavať governance tx; akákoľvek odchýlka skončí s 3, nič sa neodošle) |
+| `TN_NODE_TLS` | automaticky | prenos pre RPC uzla: nenastavené znamená TLS v každej netestovej sieti a otvorený text v `vidi/test`; `1` vynucuje TLS, `0` vynucuje otvorený text (uzol mainnetu odmieta otvorený text — žiadny tichý pád na nižšie neexistuje) |
+| `TN_NODE_PIN` | prázdny | odtlačky certifikátov, ktorým peňaženka verí, oddelené čiarkami — prvých 16 hexadecimálnych znakov SHA-256 nad plným DER certifikátu uzla. Povinné na mainnete: bez neho každý online príkaz odmieta vytočiť (exit 2) |
 
 ## 10. Kompatibilita s uzlom
 
+- **Mainnet je len-TLS a peňaženka vytočí s pinom alebo nevytočí vôbec.** Netestový uzol odmieta plaintext RPC dialery a peňaženka odmieta vytočiť bez pinu: bez `TN_NODE_PIN` každý online príkaz skončí s 2 a správou `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Toto odmietnutie je fail-closed dizajn v práci, nie chyba na obídenie — nastavte pin. Každý uzol vypisuje svoj odtlačok v svojom štartovacom riadku; hodnota je stabilná medzi reštartmi. Pre verejný RPC relay (`relay.vidichain.com:9211`) je pin zverejnený na stránke sťahovania vidi-node pod «Mainnet identity — gossip and RPC pins». GUI nesie to isté pravidlo — prilepte odtlačok do jeho poľa pin TLS.
 - Transakčná plocha: **len strana v0.3** (`TxV03` — prevody, podiel
   `lock`/`unlock`, governance). Staršie uzly odmietajú stranu v0.3 podľa dizajnu
   — fail-closed. Drôtová strana v0.2 zmizla, tvrdý rez, žiadne dvojité čítanie.

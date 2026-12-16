@@ -61,6 +61,9 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Key files are secrets — never commit them (the `.gitignore` excludes `*.key`).
 
+Connecting to a node outside your machine rides pinned TLS on mainnet — set
+`TN_NODE_PIN` before pointing the wallet at a remote node (see §10).
+
 ---
 
 ## 3. Commands
@@ -195,7 +198,7 @@ display convenience only; transactions always carry exact atoms.
 |---|---|
 | 0 | success (implicit — the command prints its result and returns); `balance`'s "no acct answer" note is a success-face read-only outcome |
 | 1 | keygen refusing to overwrite; no usable `acct` answer when building a tx; node unreachable at submit; a transaction refused by the node |
-| 2 | usage / argument errors — unknown command, wrong arity, a flag in a positional slot, a malformed amount, a bad address, an unknown governance parameter, a bad proposal id, unparsable evidence JSON; also a signing failure that is not a self-verify failure, and fee intake failure |
+| 2 | usage / argument errors — unknown command, wrong arity, a flag in a positional slot, a malformed amount, a bad address, an unknown governance parameter, a bad proposal id, unparsable evidence JSON; also a signing failure that is not a self-verify failure, a fee intake failure, and the TLS-only unpinned-dial refusal (`TN_NODE_PIN` unset on a non-test network) |
 | 3 | self-verify failed (never ship a signature we could not verify); paranoid double-sign / rebuild mismatch |
 | 4 | key-face failures — permission gate, unreadable key file, invalid key contents, unwritable key file, unreadable input file, CSPRNG unavailable |
 
@@ -210,8 +213,22 @@ table on stderr and exits 2.
 | var | default | meaning |
 |---|---|---|
 | `TN_WALLET_PARANOID` | unset | set to any value to enable paranoid double-checks (re-sign value txs / rebuild governance txs; any divergence exits 3, nothing submitted) |
+| `TN_NODE_TLS` | auto | transport for the node RPC: unset means TLS on every non-test network and plaintext on `vidi/test`; `1` forces TLS, `0` forces plaintext (a mainnet node refuses plaintext — no silent fallback exists) |
+| `TN_NODE_PIN` | empty | comma-separated certificate fingerprints the wallet trusts — the first 16 hex characters of the SHA-256 over the node certificate's full DER. Mandatory on mainnet: without it every online command refuses to dial (exit 2) |
 
 ## 10. Node compatibility
+
+- **Mainnet is TLS-only, and the wallet dials pinned or not at all.** A
+  non-test node refuses plaintext RPC dialers, and the wallet refuses to
+  dial unpinned: without `TN_NODE_PIN`, every online command exits 2 with
+  `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to
+  dial the node unpinned`. That refusal is the fail-closed design working,
+  not an error to work around — set the pin. Each node prints its own
+  fingerprint on its startup line; the value is stable across restarts.
+  For the public RPC relay (`relay.vidichain.com:9211`) the pin is
+  published on the vidi-node downloads page under "Mainnet identity —
+  gossip and RPC pins". The GUI carries the same rule — paste the
+  fingerprint into its TLS pin field.
 
 - Transaction surface: the **v0.3 face only** (`TxV03` — transfers, stake
   `lock`/`unlock`, governance). Older nodes reject the v0.3 face by design —

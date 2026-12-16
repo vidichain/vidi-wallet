@@ -2,7 +2,7 @@
 
 **语言：** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> 翻译基线：已于 2026-12-13 与 [README.md](README.md) 同步；以英文正典为准。
+> 翻译基线：已于 2026-12-17 与 [README.md](README.md) 同步；以英文正典为准。
 
 **用 ML-DSA-87（FIPS 204）密钥持有和转移 VIDI**——整个技术栈中没有任何  
 ECDSA。这是 VIDI 公平发射项目的钱包应用；它所通信的节点位于兄弟仓库  
@@ -59,6 +59,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 ```
 
 密钥文件是机密——永远不要提交它们（`.gitignore` 排除了 `*.key`）。
+
+在本机之外连接节点时，主网走的是钉扎 TLS——先把 `TN_NODE_PIN` 设好，再把钱包指向远程节点（参见 §10）。
 
 ---
 
@@ -178,7 +180,7 @@ unreachable  → "node unreachable: …"               exit 1
 |---|---|
 | 0 | 成功（隐式——命令打印结果并返回）；`balance` 的“无 acct 应答”提示是成功面的只读结果 |
 | 1 | keygen 拒绝覆盖；构建交易时没有可用的 `acct` 应答；提交时节点不可达；交易被节点拒绝 |
-| 2 | 用法 / 参数错误——未知命令、元数错误、位置槽中出现标志、金额格式错误、地址错误、未知治理参数、提案 id 错误、证据 JSON 无法解析；还有非自校验失败的签名失败，以及费用摄入失败 |
+| 2 | 用法 / 参数错误——未知命令、元数错误、位置槽中出现标志、金额格式错误、地址错误、未知治理参数、提案 id 错误、证据 JSON 无法解析；还有非自校验失败的签名失败，以及费用摄入失败；以及仅 TLS 网络对未带 pin 拨号的拒绝（非测试网络上未设置 `TN_NODE_PIN`） |
 | 3 | 自校验失败（绝不交付我们无法验证的签名）；偏执双重签名 / 重建不匹配 |
 | 4 | 密钥面失败——权限闸门、密钥文件不可读、密钥内容无效、密钥文件不可写、输入文件不可读、CSPRNG 不可用 |
 
@@ -192,9 +194,12 @@ unreachable  → "node unreachable: …"               exit 1
 | 变量 | 默认 | 含义 |
 |---|---|---|
 | `TN_WALLET_PARANOID` | 未设置 | 设为任意值以启用偏执双重检查（重新签名价值交易 / 重建治理交易；任何分歧以 3 退出，不提交任何内容） |
+| `TN_NODE_TLS` | 自动 | 节点 RPC 的传输方式：不设置时，所有非测试网络一律 TLS，`vidi/test` 走明文；`1` 强制 TLS，`0` 强制明文（主网节点拒绝明文——没有静默回退） |
+| `TN_NODE_PIN` | 空 | 钱包信任的证书指纹列表，逗号分隔——即节点证书完整 DER 的 SHA-256 的前 16 个十六进制字符。主网上必填：不设置时，所有在线命令都拒绝拨号（退出码 2） |
 
 ## 10. 节点兼容性
 
+- **主网只走 TLS，钱包要么带 pin 拨号、要么直接拒绝。** 非测试节点拒绝明文 RPC 拨号，钱包也拒绝无 pin 拨号：没有 `TN_NODE_PIN` 时，所有在线命令都以 2 退出，报错 `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`。这个拒绝是 fail-closed 设计在起作用，不是可以绕过的错误——去设置 pin。每个节点会在启动行打印自己的指纹，该值跨重启保持稳定。公共 RPC 中继（`relay.vidichain.com:9211`）的 pin 发布在 vidi-node 下载页的「Mainnet identity — gossip and RPC pins」条目下。GUI 遵循同样的规则——把指纹粘贴进它的 TLS pin 输入框。
 - 交易面：**仅 v0.3 面**（`TxV03`——转账、质押 `lock`/`unlock`、治理  
   ）。旧节点按设计拒绝 v0.3 面——fail-closed。v0.2 线格式面已移除，硬切换，无双  
   重读取。  

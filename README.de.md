@@ -2,7 +2,7 @@
 
 **Sprachen:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Übersetzungsbasis: abgeglichen mit [README.md](README.md) am 2026-12-13; der englische Originaltext ist maßgeblich.
+> Übersetzungsbasis: abgeglichen mit [README.md](README.md) am 2026-12-17; der englische Originaltext ist maßgeblich.
 
 **Halten und bewegen Sie VIDI mit ML-DSA-87-Schlüsseln (FIPS 204)** — nirgendwo
 im Stack gibt es ECDSA. Dies ist die Wallet-Anwendung des Fair-Launch-Projekts
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Schlüsseldateien sind Geheimnisse — committen Sie sie niemals (die `.gitignore`
 schließt `*.key` aus).
+
+Verbindungen zu einem Knoten außerhalb Ihres Rechners fahren auf dem Mainnet mit gepinntem TLS — setzen Sie `TN_NODE_PIN`, bevor Sie die Wallet auf einen Remote-Knoten richten (siehe §10).
 
 ---
 
@@ -209,7 +211,7 @@ Atoms.
 |---|---|
 | 0 | Erfolg (implizit — der Befehl gibt sein Ergebnis aus und kehrt zurück); der „no acct answer"-Hinweis von `balance` ist ein Erfolgs-Face-Read-only-Ergebnis |
 | 1 | keygen weigert sich zu überschreiben; keine brauchbare `acct`-Antwort beim Bauen einer Tx; Knoten beim Submit unerreichbar; eine vom Knoten abgelehnte Transaktion |
-| 2 | Usage-/Argumentfehler — unbekannter Befehl, falsche Stelligkeit, ein Flag in einem positionalen Slot, ein fehlerhafter Betrag, eine schlechte Adresse, ein unbekannter Governance-Parameter, eine schlechte Vorschlags-ID, nicht parsierbares Evidenz-JSON; außerdem ein Signaturfehler, der kein Self-Verify-Fehler ist, und ein Fehler bei der Gebührenaufnahme |
+| 2 | Usage-/Argumentfehler — unbekannter Befehl, falsche Stelligkeit, ein Flag in einem positionalen Slot, ein fehlerhafter Betrag, eine schlechte Adresse, ein unbekannter Governance-Parameter, eine schlechte Vorschlags-ID, nicht parsierbares Evidenz-JSON; außerdem ein Signaturfehler, der kein Self-Verify-Fehler ist, und ein Fehler bei der Gebührenaufnahme sowie die TLS-only-Verweigerung eines ungepinnten Verbindungsaufbaus (`TN_NODE_PIN` in einem Nicht-Testnetzwerk nicht gesetzt) |
 | 3 | Self-Verify fehlgeschlagen (niemals eine Signatur ausliefern, die wir nicht verifizieren konnten); paranoid-Doppelsignatur-/Rebuild-Mismatch |
 | 4 | Key-Face-Fehler — Berechtigungs-Gate, unlesbare Schlüsseldatei, ungültiger Schlüsselinhalt, nicht schreibbare Schlüsseldatei, unlesbare Eingabedatei, CSPRNG nicht verfügbar |
 
@@ -225,9 +227,12 @@ mit 2.
 | Var | Standard | Bedeutung |
 |---|---|---|
 | `TN_WALLET_PARANOID` | nicht gesetzt | auf jeden Wert setzen, um paranoide Doppelprüfungen zu aktivieren (Wert-Txs neu signieren / Governance-Txs neu bauen; jede Abweichung beendet mit Exit 3, nichts eingereicht) |
+| `TN_NODE_TLS` | automatisch | Transport für den Knoten-RPC: nicht gesetzt bedeutet TLS auf jedem Nicht-Testnetzwerk und Klartext auf `vidi/test`; `1` erzwingt TLS, `0` erzwingt Klartext (ein Mainnet-Knoten lehnt Klartext ab — kein stiller Fallback existiert) |
+| `TN_NODE_PIN` | leer | kommaseparierte Zertifikats-Fingerprints, denen die Wallet vertraut — die ersten 16 Hexzeichen des SHA-256 über den vollständigen DER des Knotenzertifikats. Auf dem Mainnet obligatorisch: ohne ihn verweigert jeder Online-Befehl den Verbindungsaufbau (Exit 2) |
 
 ## 10. Knotenkompatibilität
 
+- **Das Mainnet ist TLS-only, und die Wallet wählt gepinnt oder gar nicht.** Ein Nicht-Testknoten lehnt Klartext-RPC-Dialer ab, und die Wallet verweigert den Aufbau ohne Pin: ohne `TN_NODE_PIN` beendet sich jeder Online-Befehl mit Exit 2 und der Meldung `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Diese Verweigerung ist das Fail-closed-Design bei der Arbeit, kein zu umgehender Fehler — setzen Sie den Pin. Jeder Knoten druckt seinen eigenen Fingerprint auf seiner Startzeile; der Wert ist über Neustarts hinweg stabil. Für das öffentliche RPC-Relay (`relay.vidichain.com:9211`) ist der Pin auf der vidi-node-Downloadseite unter „Mainnet identity — gossip and RPC pins“ veröffentlicht. Die GUI trägt dieselbe Regel — fügen Sie den Fingerprint in ihr TLS-Pin-Feld ein.
 - Transaktionsfläche: **nur das v0.3-Face** (`TxV03` — Transfers, Stake-
   `lock`/`unlock`, Governance). Ältere Knoten lehnen das v0.3-Face
   konstruktionsbedingt ab — fail-closed. Das v0.2-Wire-Face ist weg, harter

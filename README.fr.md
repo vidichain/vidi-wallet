@@ -2,7 +2,7 @@
 
 **Langues :** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Base de traduction : synchronisée avec [README.md](README.md) le 2026-12-13 ; le texte anglais fait autorité.
+> Base de traduction : synchronisée avec [README.md](README.md) le 2026-12-17 ; le texte anglais fait autorité.
 
 **Conservez et déplacez VIDI avec des clés ML-DSA-87 (FIPS 204)** — il n'y a
 d'ECDSA nulle part dans la pile. C'est l'application portefeuille du projet de
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Les fichiers de clé sont des secrets — ne les committez jamais (le `.gitignore`
 exclut `*.key`).
+
+Se connecter à un nœud hors de votre machine passe par un TLS épinglé sur le mainnet — définissez `TN_NODE_PIN` avant de pointer le portefeuille vers un nœud distant (voir §10).
 
 ---
 
@@ -210,7 +212,7 @@ exacts.
 |---|---|
 | 0 | succès (implicite — la commande affiche son résultat et retourne) ; la note « pas de réponse acct » de `balance` est une issue en lecture seule à face de succès |
 | 1 | keygen refusant d'écraser ; aucune réponse `acct` utilisable lors de la construction d'une tx ; nœud injoignable à la soumission ; une transaction refusée par le nœud |
-| 2 | erreurs d'usage / d'arguments — commande inconnue, mauvaise arité, un drapeau dans un emplacement positionnel, un montant malformé, une adresse incorrecte, un paramètre de gouvernance inconnu, un id de proposition incorrect, un JSON de preuve non analysable ; aussi un échec de signature qui n'est pas un échec d'auto-vérification, et un échec d'ingestion de frais |
+| 2 | erreurs d'usage / d'arguments — commande inconnue, mauvaise arité, un drapeau dans un emplacement positionnel, un montant malformé, une adresse incorrecte, un paramètre de gouvernance inconnu, un id de proposition incorrect, un JSON de preuve non analysable ; aussi un échec de signature qui n'est pas un échec d'auto-vérification, et un échec d'ingestion de frais, et le refus de composition sans pin sur un réseau TLS-only (`TN_NODE_PIN` non défini sur un réseau non-test) |
 | 3 | l'auto-vérification a échoué (jamais de signature que nous n'avons pu vérifier) ; divergence de double signature paranoïaque / reconstruction |
 | 4 | échecs de face de clé — porte de permissions, fichier de clé illisible, contenu de clé invalide, fichier de clé non inscriptible, fichier d'entrée illisible, CSPRNG indisponible |
 
@@ -225,9 +227,12 @@ affiche la table des commandes sur stderr et sort avec 2.
 | var | défaut | signification |
 |---|---|---|
 | `TN_WALLET_PARANOID` | non défini | défini à n'importe quelle valeur pour activer les doubles vérifications paranoïaques (re-signer les tx de valeur / reconstruire les tx de gouvernance ; toute divergence sort avec 3, rien n'est soumis) |
+| `TN_NODE_TLS` | auto | transport pour le RPC du nœud : non défini signifie TLS sur tout réseau non-test et texte clair sur `vidi/test` ; `1` force TLS, `0` force le texte clair (un nœud mainnet refuse le texte clair — aucune bascule silencieuse n'existe) |
+| `TN_NODE_PIN` | vide | empreintes de certificat séparées par des virgules auxquelles le portefeuille fait confiance — les 16 premiers caractères hexadécimaux du SHA-256 sur le DER complet du certificat du nœud. Obligatoire sur le mainnet : sans lui, toute commande en ligne refuse de composer (exit 2) |
 
 ## 10. Compatibilité avec le nœud
 
+- **Le mainnet est TLS-only, et le portefeuille compose avec son pin ou pas du tout.** Un nœud non-test refuse les dialers RPC en texte clair, et le portefeuille refuse de composer sans pin : sans `TN_NODE_PIN`, toute commande en ligne sort avec le code 2 et `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Ce refus est le design fail-closed qui fonctionne, pas une erreur à contourner — définissez le pin. Chaque nœud imprime sa propre empreinte sur sa ligne de démarrage ; la valeur est stable d'un redémarrage à l'autre. Pour le relais RPC public (`relay.vidichain.com:9211`), le pin est publié sur la page de téléchargements de vidi-node sous « Mainnet identity — gossip and RPC pins ». La GUI applique la même règle — collez l'empreinte dans son champ de pin TLS.
 - Surface de transaction : **la face v0.3 uniquement** (`TxV03` — transferts,
   `lock`/`unlock` de stake, gouvernance). Les nœuds plus anciens refusent la face
   v0.3 par conception — fail-closed. La face fil v0.2 a disparu, coupe nette, pas de

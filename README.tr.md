@@ -2,7 +2,7 @@
 
 **Diller:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> **Çeviri temeli:** 2026-12-13 tarihinde [README.md](README.md) ile eşitlendi; İngilizce özgün metin bağlayıcıdır.
+> **Çeviri temeli:** 2026-12-17 tarihinde [README.md](README.md) ile eşitlendi; İngilizce özgün metin bağlayıcıdır.
 
 **VIDI'yi ML-DSA-87 (FIPS 204) anahtarlarla tutun ve taşıyın** — yığında
 hiçbir yerde ECDSA yok. Bu, VIDI adil lansman projesinin cüzdan uygulamasıdır;
@@ -62,6 +62,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 ```
 
 Anahtar dosyaları sırdır — asla commit etmeyin (`.gitignore` `*.key` dosyalarını hariç tutar).
+
+Makinenizin dışındaki bir düğüme bağlanmak mainnet'te sabitlenmiş (pinned) TLS üzerine biner — cüzdanı uzak bir düğüme yönlendirmeden önce `TN_NODE_PIN` ayarlayın (bkz. §10).
 
 ---
 
@@ -194,7 +196,7 @@ bir görüntüleme kolaylığı; işlemler her zaman tam atoms taşır.
 |---|---|
 | 0 | başarı (örtük — komut sonucunu yazdırır ve döner); `balance`'ın "acct yanıtı yok" notu bir başarı-yüzü salt-okunur sonucudur |
 | 1 | keygen üzerine yazmayı reddediyor; işlem kurarken kullanılabilir `acct` yanıtı yok; gönderimde düğüm erişilemez; düğümün reddettiği bir işlem |
-| 2 | kullanım / argüman hataları — bilinmeyen komut, yanlış arity, konumsal yuvada bir bayrak, bozuk tutar, kötü adres, bilinmeyen yönetişim parametresi, kötü öneri id'si, ayrıştırılamayan kanıt JSON'u; ayrıca kendi kendine doğrulama hatası olmayan bir imzalama hatası ve ücret alımı hatası |
+| 2 | kullanım / argüman hataları — bilinmeyen komut, yanlış arity, konumsal yuvada bir bayrak, bozuk tutar, kötü adres, bilinmeyen yönetişim parametresi, kötü öneri id'si, ayrıştırılamayan kanıt JSON'u; ayrıca kendi kendine doğrulama hatası olmayan bir imzalama hatası ve ücret alımı hatası, ve yalnızca-TLS ağda pinsiz aramanın reddi (test olmayan bir ağda `TN_NODE_PIN` ayarlanmamış) |
 | 3 | kendi kendine doğrulama başarısız oldu (doğrulayamadığımız bir imzayı asla göndermeyiz); paranoyak çift imza / yeniden kurma uyuşmazlığı |
 | 4 | anahtar-yüzü hataları — izin kapısı, okunamayan anahtar dosyası, geçersiz anahtar içeriği, yazılamayan anahtar dosyası, okunamayan girdi dosyası, CSPRNG kullanılamıyor |
 
@@ -209,9 +211,12 @@ tablosunu stderr'e yazdırır ve 2 ile çıkar.
 | değişken | varsayılan | anlamı |
 |---|---|---|
 | `TN_WALLET_PARANOID` | ayarlanmamış | paranoyak çift denetimleri açmak için herhangi bir değere ayarlayın (değer işlemlerini yeniden imzala / yönetişim işlemlerini yeniden kur; herhangi bir sapma 3 ile çıkar, hiçbir şey gönderilmez) |
+| `TN_NODE_TLS` | otomatik | düğüm RPC'si için taşıma: ayarlanmamış, test olmayan her ağda TLS ve `vidi/test` üzerinde düz metin demektir; `1` TLS zorlar, `0` düz metin zorlar (bir mainnet düğümü düz metni reddeder — sessiz bir düşme yoktur) |
+| `TN_NODE_PIN` | boş | cüzdanın güvendiği sertifika parmak izleri, virgülle ayrılmış — düğüm sertifikatının tam DER'i üzerinden SHA-256'nın ilk 16 onaltılık karakteri. Mainnet'te zorunlu: onsuz her çevrimiçi komut aramayı reddeder (exit 2) |
 
 ## 10. Düğüm uyumluluğu
 
+- **Mainnet yalnızca TLS'dir ve cüzdan ya pinli arar ya da hiç aramaz.** Test olmayan bir düğüm düz metin RPC arayıcılarını reddeder ve cüzdan pinsiz aramayı reddeder: `TN_NODE_PIN` olmadan her çevrimiçi komut 2 ile çıkar ve `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned` iletisini verir. O red, fail-closed tasarımın iş başında olmasıdır, aşılanacak bir hata değildir — pini ayarlayın. Her düğüm kendi parmak izini başlangıç satırında yazdırır; değer yeniden başlatmalar boyunca kararlıdır. Genel RPC aktarıcısı (`relay.vidichain.com:9211`) için pin, vidi-node indirme sayfasında «Mainnet identity — gossip and RPC pins» altında yayımlanır. GUI aynı kuralı taşır — parmak izini onun TLS pin alanına yapıştırın.
 - İşlem yüzeyi: **yalnızca v0.3 yüzü** (`TxV03` — transferler, stake
   `lock`/`unlock`, yönetişim). Daha eski düğümler v0.3 yüzünü tasarım gereği reddeder —
   fail-closed. v0.2 wire yüzü gitti, sert kesim, çift okuma yok.

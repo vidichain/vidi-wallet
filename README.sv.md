@@ -2,7 +2,7 @@
 
 **Språk:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Översättningsbas: synkroniserad med [README.md](README.md) 2026-12-13; den engelska kanoniska texten är auktoritativ.
+> Översättningsbas: synkroniserad med [README.md](README.md) 2026-12-17; den engelska kanoniska texten är auktoritativ.
 
 **Håll och flytta VIDI med ML-DSA-87-nycklar (FIPS 204)** — det finns ingen ECDSA
 någonstans i stacken. Detta är plånboksapplikationen i VIDI-projektet för rättvis
@@ -63,6 +63,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Nyckelfiler är hemligheter — committa dem aldrig (`.gitignore` utesluter
 `*.key`).
+
+Att ansluta till en nod utanför din maskin kör på mainnet på pinad TLS — sätt `TN_NODE_PIN` innan du riktar plånboken mot en fjärrnod (se §10).
 
 ---
 
@@ -200,7 +202,7 @@ en visningsbekvämlighet; transaktioner bär alltid exakta atoms.
 |---|---|
 | 0 | framgång (implicit — kommandot skriver ut sitt resultat och återvänder); `balance`s ”no acct answer”-not är ett framgångsutfall för skrivskyddad läsning |
 | 1 | keygen vägrar skriva över; inget användbart `acct`-svar vid bygge av en tx; noden onåbar vid insändning; en transaktion avvisad av noden |
-| 2 | användnings-/argumentfel — okänt kommando, fel aritet, en flagga i en positionell plats, ett felformat belopp, en dålig adress, en okänd styrningsparameter, ett dåligt förslags-id, otolkbar bevis-JSON; även ett signeringsfel som inte är ett självverifieringsfel och ett avgiftsintagsfel |
+| 2 | användnings-/argumentfel — okänt kommando, fel aritet, en flagga i en positionell plats, ett felformat belopp, en dålig adress, en okänd styrningsparameter, ett dåligt förslags-id, otolkbar bevis-JSON; även ett signeringsfel som inte är ett självverifieringsfel och ett avgiftsintagsfel, samt vägran att ringa opinat på ett TLS-only-nätverk (`TN_NODE_PIN` oavsatt på ett icke-testnätverk) |
 | 3 | självverifiering misslyckades (leverera aldrig en signatur vi inte kunde verifiera); paranoid dubbelsignering / ombyggnadsavvikelse |
 | 4 | nyckelytans fel — behörighetsgrinden, oläsbar nyckelfil, ogiltigt nyckel-innehåll, oskrivbar nyckelfil, oläsbar indatafil, CSPRNG otillgänglig |
 
@@ -215,9 +217,12 @@ kommandotabellen på stderr och avslutar med 2.
 | variabel | standard | betydelse |
 |---|---|---|
 | `TN_WALLET_PARANOID` | oaven | sätt till valfritt värde för att aktivera paranoida dubbelkontroller (signera om värdetx / bygg om styrningstx; varje avvikelse avslutar med 3, inget skickas) |
+| `TN_NODE_TLS` | automatiskt | transport för nodens RPC: oavsatt betyder TLS på varje icke-testnätverk och klartext på `vidi/test`; `1` tvingar TLS, `0` tvingar klartext (en mainnet-nod vägrar klartext — ingen tyst fallback finns) |
+| `TN_NODE_PIN` | tom | certifikatfingeravtryck som plånboken litar på, kommaseparerade — de första 16 hexadecimala tecknen av SHA-256 över nodcertifikatets fullständiga DER. Obligatoriskt på mainnet: utan det vägrar varje online-kommando att ringa (exit 2) |
 
 ## 10. Nodkompatibilitet
 
+- **Mainnet är TLS-only, och plånboken ringer pinad eller inte alls.** En icke-testnod vägrar plaintext-RPC-dialers, och plånboken vägrar ringa opinad: utan `TN_NODE_PIN` avslutar varje online-kommando med 2 och `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Den vägran är fail-closed-designen i arbete, inte ett fel att kringgå — sätt pinen. Varje nod skriver ut sitt eget fingeravtryck på sin startrad; värdet är stabilt över omstarter. För den offentliga RPC-relän (`relay.vidichain.com:9211`) är pinen publicerad på vidi-nodes nedladdningssida under «Mainnet identity — gossip and RPC pins». GUI bär samma regel — klistra in fingeravtrycket i dess TLS-pin-fält.
 - Transaktionsyta: **endast v0.3-ytan** (`TxV03` — överföringar, stake
   `lock`/`unlock`, styrning). Äldre noder avvisar v0.3-ytan enligt design —
   fail-closed. v0.2-trådytan är borta, hård brytning, ingen dubbelläsning.

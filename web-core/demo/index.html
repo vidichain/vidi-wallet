@@ -5,62 +5,71 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VIDI — offline transaction signer</title>
 <style>
-  :root { --ink:#141814; --paper:#e9ebe3; --card:#f4f5ef; --accent:#0a7d4f; --hair:#d6d8cd; --bad:#a03030; }
+  :root { --ink:#141814; --paper:#e9ebe3; --card:#f6f7f1; --accent:#0a7d4f; --hair:#d6d8cd; --muted:#5c6158; --bad:#a03030; --chip:#eef0e8; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; background:var(--paper); color:var(--ink); }
-  header { padding:18px 24px; border-bottom:2px solid var(--ink); }
-  header h1 { margin:0; font-size:18px; letter-spacing:.08em; }
-  .warn { margin:14px 24px 0; padding:10px 14px; border:1px dashed var(--bad); border-radius:6px; font-size:13px; }
-  main { margin:14px 24px 32px; }
-  section { background:var(--card); border:1px solid var(--hair); border-radius:8px; padding:16px; margin-bottom:14px; }
-  h2 { font-size:15px; margin:0 0 8px; }
-  label { display:block; font-size:12px; color:#444; text-transform:uppercase; letter-spacing:.06em; margin:10px 0 4px; }
-  textarea, input { width:100%; padding:8px 10px; border:1px solid var(--hair); border-radius:4px; font-family:ui-monospace,monospace; font-size:12px; }
-  textarea { min-height:64px; }
-  button { margin-top:10px; background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:4px; cursor:pointer; font-size:14px; }
-  button.gray { background:#666; }
-  .out { margin-top:10px; padding:8px 10px; background:#fff; border-left:3px solid var(--accent); font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; word-break:break-all; display:none; }
-  .out.bad { border-left-color:var(--bad); }
-  .hint { font-size:12px; color:#666; margin-top:6px; }
-  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  header { display:flex; align-items:center; gap:14px; padding:16px 26px; border-bottom:2px solid var(--ink); }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand svg.mark { width:32px; height:32px; }
+  .brand svg.word { width:110px; height:47px; margin-top:-6px; }
+  .tag { font-size:11px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; margin-left:6px; }
+  .ribbon { background:var(--ink); color:var(--paper); font-size:11px; letter-spacing:.14em; text-transform:uppercase; padding:6px 26px; }
+  .warn { margin:16px 26px 0; padding:12px 16px; border:1px dashed var(--bad); border-radius:8px; font-size:13px; background:var(--card); max-width:980px; }
+  main { max-width:1010px; margin:18px auto 40px; padding:0 26px; }
+  section { background:var(--card); border:1px solid var(--hair); border-radius:10px; padding:18px 22px; margin-bottom:16px; }
+  .sec-head { display:flex; align-items:baseline; gap:10px; }
+  .sec-num { font-family:ui-monospace,monospace; color:var(--accent); font-size:13px; letter-spacing:.06em; }
+  h2 { font-size:16px; margin:0; letter-spacing:.04em; }
+  .sub { font-size:13px; color:var(--muted); margin:6px 0 4px; line-height:1.5; }
+  label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; margin:12px 0 4px; }
+  textarea, input, select { width:100%; padding:8px 10px; border:1px solid var(--hair); border-radius:6px; font-family:ui-monospace,monospace; font-size:12px; background:#fff; }
+  textarea { min-height:60px; }
+  button { margin-top:12px; background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
+  button.gray { background:var(--ink); }
+  .row { display:flex; gap:14px; flex-wrap:wrap; }
   .row > div { flex:1; min-width:200px; }
+  .out { margin-top:12px; padding:10px 12px; background:#fff; border-left:3px solid var(--accent); font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; word-break:break-all; display:none; border-radius:0 6px 6px 0; }
+  .out.bad { border-left-color:var(--bad); }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.5; }
+  footer { padding:14px 26px; border-top:1px solid var(--hair); font-size:11px; color:var(--muted); letter-spacing:.06em; }
+  .mono { font-family:ui-monospace,monospace; }
 </style>
 </head>
 <body>
-<header><h1>VIDI — OFFLINE TRANSACTION SIGNER</h1></header>
-<p class="warn"><strong>Nothing leaves this page.</strong> The seed you paste lives in this tab's memory only — reload wipes it. Paste the seed, paste the JSON faces your node gives you, and this page hands you a signed transaction to submit through whatever channel you control. No server, no sync, no storage.</p>
+<div class="ribbon">Offline signer · nothing leaves this page · testnet tokens have no value</div>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 96 96" aria-label="VIDI mark"><path fill="#141814" d="M7 14L42 84L54 84L89 14L75 14L56 52L56 61L40 61L40 52L21 14Z"/><rect x="40" y="45" width="16" height="16" fill="#0a7d4f"/></svg>
+    <svg class="word" viewBox="0 10 152 64" aria-label="VIDI"><g fill="#141814"><path d="M0 14L25 70L36 70L50 14L39 14L25 45L11 14Z"/><path d="M60 14h11v56H60z"/><path fill-rule="evenodd" d="M79 14h11v56H79zM90 14h31l9 28-9 28H90zM101 25h12l5 17-5 17h-12z"/><path d="M139 14h11v56h-11z"/></g></svg>
+  </div>
+  <div class="tag">P2P escrow · offline transaction signer</div>
+</header>
+<p class="warn"><strong>Nothing leaves this page.</strong> The seed you paste lives in this tab's memory only — reload wipes it, nothing is stored, nothing is sent. Paste the chain faces your node gives you, sign here, and submit the result through whatever channel you control.</p>
 <main>
   <section>
-    <h2>1 · Identity</h2>
-    <label>Seed (64 hex — 32 bytes; generate one, store it offline, never paste it anywhere else)</label>
+    <div class="sec-head"><span class="sec-num">01</span><h2>Identity</h2></div>
+    <p class="sub">The seed derives the ML-DSA-87 keypair deterministically. Whoever holds the seed holds the coins.</p>
+    <label>Seed (64 hex — 32 bytes)</label>
     <textarea id="seed" placeholder="2a2a…"></textarea>
     <button class="gray" id="b-gen">Generate a fresh seed</button>
     <button id="b-derive">Derive identity</button>
     <div class="out" id="o-derive"></div>
-    <div class="hint">The seed derives the ML-DSA-87 keypair deterministically. Whoever holds the seed holds the coins.</div>
   </section>
 
   <section>
-    <h2>2 · Chain faces (paste from your node or its operator)</h2>
+    <div class="sec-head"><span class="sec-num">02</span><h2>Chain faces</h2></div>
+    <p class="sub">Paste the JSON your node (or its operator) gives you. The signer never dials anything itself.</p>
     <div class="row">
-      <div>
-        <label>acct JSON (nonce + registered)</label>
-        <textarea id="acct" placeholder='{"acct":{"nonce":0,"registered":true,…}}'></textarea>
-      </div>
-      <div>
-        <label>status JSON (fee schedule)</label>
-        <textarea id="status" placeholder='{"status":{"base_fee":1000,…}}'></textarea>
-      </div>
-      <div>
-        <label>tip height</label>
-        <input id="tip" placeholder="5000">
-      </div>
+      <div><label>acct JSON (nonce + registered)</label><textarea id="acct" placeholder='{"acct":{"nonce":0,"registered":true,…}}'></textarea></div>
+      <div><label>status JSON (fee schedule)</label><textarea id="status" placeholder='{"status":{"base_fee":1000,…}}'></textarea></div>
+      <div style="max-width:160px"><label>tip height</label><input id="tip" placeholder="5000"></div>
     </div>
     <div class="out" id="o-faces"></div>
   </section>
 
   <section>
-    <h2>3 · Craft and sign</h2>
+    <div class="sec-head"><span class="sec-num">03</span><h2>Craft and sign</h2></div>
+    <p class="sub">Price the fee, then sign: the fee enters the signature preimage — the same two-pass the CLI and desktop wallet use.</p>
     <div class="row">
       <div>
         <label>Operation</label>
@@ -75,16 +84,24 @@
       <div><label>Amount (tVIDI)</label><input id="amount" placeholder="5"></div>
     </div>
     <div class="row">
-      <div><label>Hash (64 hex — create/claim/refund)</label><input id="hash"></div>
+      <div><label>Hash (64 hex — escrow ops)</label><input id="hash"></div>
       <div><label>Secret (64 hex — claim only)</label><input id="secret"></div>
-      <div><label>Timeout height (create only)</label><input id="timeout"></div>
+      <div style="max-width:200px"><label>Timeout height (create only)</label><input id="timeout"></div>
     </div>
     <button id="b-price">Price the fee</button>
     <button id="b-sign">Sign → transaction hex</button>
     <div class="out" id="o-sign"></div>
-    <div class="hint">Submit the signed hex over your node's TLS RPC: {"submit":{"tx":"&lt;hex&gt;"}} — or hand it to the operator channel you trust. The chain state machine does the rest.</div>
+    <div class="hint">Submit the signed hex over your node's TLS RPC: <span class="mono">{"submit":{"tx":"&lt;hex&gt;"}}</span> — or hand it to the operator channel you trust. The chain state machine does the rest: the escrow settles exactly once, and every settlement is checkable on the explorer.</div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2>Escrow helper — mint a secret</h2></div>
+    <p class="sub">The buyer mints a secret offline, keeps it private, and hands only the hash to the seller. On claim the secret is revealed on-chain — that reveal is the payment proof, which is why every trade mints a fresh one.</p>
+    <button class="gray" id="b-mint">Generate secret + hash</button>
+    <div class="out" id="o-mint"></div>
   </section>
 </main>
+<footer>VIDI · Mine on the level. AI work, human vidi. · 70/30/0 · ML-DSA-87 (FIPS 204) · Trust nothing, check everything.</footer>
 <script type="module">
 import init, { derive, htlc_hash, check_timeout, fee_from_status, sign, registered } from './pkg/vidi_wallet_web.js';
 init();
@@ -92,16 +109,17 @@ const $ = (id) => document.getElementById(id);
 const show = (id, text, ok=true) => { const o = $(id); o.style.display='block'; o.className = 'out' + (ok ? '' : ' bad'); o.textContent = text; };
 const seedOf = () => $('seed').value.trim();
 const argsOf = (fee=0) => JSON.stringify({
-  op: $('op').value, seed_hex: seedOf(), nonce: Number(JSON.parse($('acct').value||'{"acct":{"nonce":0}}')?.acct?.nonce ?? 0),
+  op: $('op').value, seed_hex: seedOf(),
+  nonce: (() => { try { const v = JSON.parse($('acct').value || '{}'); return (v.acct ?? v)?.nonce ?? 0; } catch { return 0; } })(),
   to: $('to').value.trim(), amount: $('amount').value.trim(), hash_hex: $('hash').value.trim(),
-  secret_hex: $('secret').value.trim(), timeout: Number($('timeout').value||0),
+  secret_hex: $('secret').value.trim(), timeout: Number($('timeout').value || 0),
   include_pk: (() => { try { return registered($('acct').value) === false; } catch { return true; } })(),
   fee,
 });
 $('b-gen').onclick = () => {
   const b = new Uint8Array(32); crypto.getRandomValues(b);
   $('seed').value = [...b].map(x => x.toString(16).padStart(2,'0')).join('');
-  show('o-derive', 'fresh seed in the box — STORE IT OFFLINE NOW (this page will forget it on reload)', true);
+  show('o-derive', 'fresh seed in the box — STORE IT OFFLINE NOW (this page will forget it on reload)');
 };
 $('b-derive').onclick = () => { try { show('o-derive', derive(seedOf())); } catch (e) { show('o-derive', String(e), false); } };
 $('b-price').onclick = () => {
@@ -117,6 +135,13 @@ $('b-sign').onclick = () => {
     const hex = sign(argsOf(fee));
     show('o-sign', 'signed tx (submit via {"submit":{"tx":"<hex>"}}):\n\n' + hex);
   } catch (e) { show('o-sign', String(e), false); }
+};
+$('b-mint').onclick = async () => {
+  const b = new Uint8Array(32); crypto.getRandomValues(b);
+  const secret = [...b].map(x => x.toString(16).padStart(2,'0')).join('');
+  const hashBuf = await crypto.subtle.digest('SHA-256', b);
+  const hash = [...new Uint8Array(hashBuf)].map(x => x.toString(16).padStart(2,'0')).join('');
+  show('o-mint', 'SECRET (keep private — claim with it):\n' + secret + '\n\nHASH (hand this to the seller):\n' + hash + '\n\nsanity: ' + (htlc_hash(secret) === hash ? 'sha256 check OK' : 'MISMATCH — do not use'));
 };
 </script>
 </body>

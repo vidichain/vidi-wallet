@@ -2,7 +2,7 @@
 
 **Lingue:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Base di traduzione: sincronizzata con [README.md](README.md) il 2026-12-13; il testo canonico in inglese è l'autorità.
+> Base di traduzione: sincronizzata con [README.md](README.md) il 2026-12-17; il testo canonico in inglese è l'autorità.
 
 **Conserva e muovi VIDI con chiavi ML-DSA-87 (FIPS 204)** — non c'è ECDSA da
 nessuna parte nello stack. Questa è l'applicazione portafoglio del progetto di
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 I file di chiave sono segreti — non committarli mai (il `.gitignore` esclude
 `*.key`).
+
+Connettersi a un nodo fuori dal proprio computer usa TLS appuntato (pinned) sul mainnet — impostate `TN_NODE_PIN` prima di puntare il portafoglio a un nodo remoto (vedi §10).
 
 ---
 
@@ -209,7 +211,7 @@ una comodità di visualizzazione; le transazioni portano sempre atoms esatti.
 |---|---|
 | 0 | successo (implicito — il comando stampa il suo risultato e ritorna); la nota "nessuna risposta acct" di `balance` è un esito in sola lettura con faccia di successo |
 | 1 | keygen che rifiuta di sovrascrivere; nessuna risposta `acct` utilizzabile durante la costruzione di una tx; nodo irraggiungibile all'invio; una transazione rifiutata dal nodo |
-| 2 | errori di uso / argomenti — comando sconosciuto, arietà errata, un flag in uno slot posizionale, un importo malformato, un indirizzo errato, un parametro di governance sconosciuto, un id di proposta errato, JSON di prova non analizzabile; anche un fallimento di firma che non sia un fallimento di autoverifica, e un fallimento di acquisizione della commissione |
+| 2 | errori di uso / argomenti — comando sconosciuto, arietà errata, un flag in uno slot posizionale, un importo malformato, un indirizzo errato, un parametro di governance sconosciuto, un id di proposta errato, JSON di prova non analizzabile; anche un fallimento di firma che non sia un fallimento di autoverifica, e un fallimento di acquisizione della commissione, e il rifiuto di composizione senza pin su rete solo-TLS (`TN_NODE_PIN` non impostato su una rete non di test) |
 | 3 | autoverifica fallita (non spediamo mai una firma che non abbiamo potuto verificare); divergenza nella doppia firma paranoica / ricostruzione |
 | 4 | fallimenti della faccia chiave — cancello dei permessi, file di chiave illeggibile, contenuto della chiave non valido, file di chiave non scrivibile, file di input illeggibile, CSPRNG non disponibile |
 
@@ -224,9 +226,12 @@ riconosciuta) stampa la tabella dei comandi su stderr ed esce con 2.
 | var | predefinito | significato |
 |---|---|---|
 | `TN_WALLET_PARANOID` | non impostata | impostala a qualsiasi valore per abilitare i doppi controlli paranoici (rifirmare le tx di valore / ricostruire le tx di governance; qualsiasi divergenza esce con 3, nulla viene inviato) |
+| `TN_NODE_TLS` | automatico | trasporto per l'RPC del nodo: non impostato significa TLS su ogni rete non di test e testo in chiaro su `vidi/test`; `1` forza TLS, `0` forza il testo in chiaro (un nodo mainnet rifiuta il testo in chiaro — non esiste alcun fallback silenzioso) |
+| `TN_NODE_PIN` | vuoto | impronte dei certificati di cui il portafoglio si fida, separate da virgole — i primi 16 caratteri esadecimali dello SHA-256 sul DER completo del certificato del nodo. Obbligatorio sul mainnet: senza di esso ogni comando online rifiuta di comporre (exit 2) |
 
 ## 10. Compatibilità con il nodo
 
+- **Il mainnet è solo TLS, e il portafoglio compone con il pin o non compone affatto.** Un nodo non di test rifiuta dialer RPC in chiaro, e il portafoglio rifiuta di comporre senza pin: senza `TN_NODE_PIN`, ogni comando online esce con 2 e `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Quel rifiuto è il design fail-closed che funziona, non un errore da aggirare — impostate il pin. Ogni nodo stampa la propria impronta nella sua riga di avvio; il valore è stabile attraverso i riavvii. Per il relay RPC pubblico (`relay.vidichain.com:9211`) il pin è pubblicato nella pagina dei download di vidi-node sotto «Mainnet identity — gossip and RPC pins». La GUI porta la stessa regola — incollate l'impronta nel suo campo pin TLS.
 - Superficie delle transazioni: **solo la faccia v0.3** (`TxV03` — trasferimenti,
   `lock`/`unlock` dello stake, governance). I nodi più vecchi rifiutano la faccia
   v0.3 per progetto — fail-closed. La faccia di filo v0.2 è sparita, taglio netto,

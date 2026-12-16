@@ -2,7 +2,7 @@
 
 **Talen:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Vertaalbasis: afgestemd op [README.md](README.md) op 2026-12-13; de Engelse canonieke versie is gezaghebbend.
+> Vertaalbasis: afgestemd op [README.md](README.md) op 2026-12-17; de Engelse canonieke versie is gezaghebbend.
 
 **Bewaar en verplaats VIDI met ML-DSA-87-sleutels (FIPS 204)** — er is nergens in
 de stack ECDSA. Dit is de wallet-applicatie van het fair-launch-project VIDI; de
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Sleutelbestanden zijn geheimen — commit ze nooit (de `.gitignore` sluit `*.key`
 uit).
+
+Verbinding maken met een node buiten uw machine rijdt op gepinde TLS op mainnet — zet `TN_NODE_PIN` voordat u de wallet op een externe node richt (zie §10).
 
 ---
 
@@ -207,7 +209,7 @@ afgekapt — alleen een weergavegemak; transacties dragen altijd exacte atoms.
 |---|---|
 | 0 | succes (impliciet — het commando drukt zijn resultaat af en keert terug); de "no acct answer"-notitie van `balance` is een succes-face-read-only-uitkomst |
 | 1 | keygen weigert te overschrijven; geen bruikbaar `acct`-antwoord bij het bouwen van een tx; node onbereikbaar bij submit; een door de node geweigerde transactie |
-| 2 | usage-/argumentfouten — onbekend commando, verkeerde ariteit, een vlag in een positionele slot, een misvormd bedrag, een slecht adres, een onbekende governance-parameter, een slechte voorstel-id, niet-parseerbare evidence-JSON; ook een ondertekeningsfout die geen self-verify-fout is, en een fout bij de kosteninname |
+| 2 | usage-/argumentfouten — onbekend commando, verkeerde ariteit, een vlag in een positionele slot, een misvormd bedrag, een slecht adres, een onbekende governance-parameter, een slechte voorstel-id, niet-parseerbare evidence-JSON; ook een ondertekeningsfout die geen self-verify-fout is, en een fout bij de kosteninname, en de TLS-only-weigering van een ongepinde belopdracht (`TN_NODE_PIN` niet gezet op een niet-testnetwerk) |
 | 3 | self-verify mislukt (nooit een handtekening leveren die we niet konden verifiëren); paranoïde dubbel-ondertekening-/rebuild-mismatch |
 | 4 | key-face-fouten — toestemmingspoort, onleesbaar sleutelbestand, ongeldige sleutelinhoud, onschrijfbaar sleutelbestand, onleesbaar invoerbestand, CSPRNG niet beschikbaar |
 
@@ -222,9 +224,12 @@ aanroep) drukt de commandotabel op stderr af en sluit af met 2.
 | var | standaard | betekenis |
 |---|---|---|
 | `TN_WALLET_PARANOID` | niet gezet | op elke waarde zetten om paranoïde dubbelcontroles in te schakelen (waarde-txs opnieuw ondertekenen / governance-txs opnieuw bouwen; elke afwijking sluit af met exit 3, niets ingediend) |
+| `TN_NODE_TLS` | automatisch | transport voor de node-RPC: niet gezet betekent TLS op elk niet-testnetwerk en platte tekst op `vidi/test`; `1` forceert TLS, `0` forceert platte tekst (een mainnet-node weigert platte tekst — geen stille fallback bestaat) |
+| `TN_NODE_PIN` | leeg | door komma's gescheiden certificaatvingerafdrukken die de wallet vertrouwt — de eerste 16 hexadecimale tekens van de SHA-256 over de volledige DER van het nodecertificaat. Verplicht op mainnet: zonder komt elke online opdracht niet op (exit 2) |
 
 ## 10. Node-compatibiliteit
 
+- **Mainnet is TLS-only, en de wallet belt gepind of helemaal niet.** Een niet-testnode weigert plaintext-RPC-dialers, en de wallet weigert ongepin te bellen: zonder `TN_NODE_PIN` sluit elke online opdracht af met 2 en `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Die weigering is het fail-closed-ontwerp aan het werk, geen fout om te omzeilen — zet de pin. Elke node print zijn eigen vingerafdruk op zijn startregel; de waarde is stabiel over herstarts. Voor de openbare RPC-relay (`relay.vidichain.com:9211`) staat de pin op de vidi-node-downloadpagina onder «Mainnet identity — gossip and RPC pins». De GUI draagt dezelfde regel — plak de vingerafdruk in zijn TLS-pin-veld.
 - Transactieoppervlak: **alleen het v0.3-face** (`TxV03` — overdrachten, stake-
   `lock`/`unlock`, governance). Oudere nodes weigeren het v0.3-face by design —
   fail-closed. Het v0.2-wire-face is weg, harde knip, geen dual-read.

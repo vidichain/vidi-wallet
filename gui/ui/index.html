@@ -5,154 +5,250 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VIDI Wallet</title>
 <style>
-  :root { --ink:#141814; --paper:#e9ebe3; --card:#f4f5ef; --accent:#0a7d4f; --hair:#d6d8cd; --bad:#a03030; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--paper); color:var(--ink); }
-  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:2px solid var(--ink); }
-  header h1 { font-size:16px; margin:0; letter-spacing:.08em; }
-  header .net { margin-left:auto; font-size:12px; color:#555; font-family:ui-monospace,monospace; }
-  nav { display:flex; gap:4px; padding:10px 20px 0; flex-wrap:wrap; }
-  nav button { border:1px solid var(--hair); background:var(--card); padding:8px 16px; cursor:pointer; font-size:14px; border-radius:6px 6px 0 0; }
-  nav button.on { background:var(--ink); color:var(--paper); border-color:var(--ink); }
-  main { margin:0 20px 24px; border:1px solid var(--hair); background:var(--card); padding:18px; border-radius:0 8px 8px 8px; min-height:420px; }
-  label { display:block; font-size:12px; margin:12px 0 4px; color:#444; text-transform:uppercase; letter-spacing:.06em; }
-  input, select { width:100%; max-width:520px; padding:8px 10px; border:1px solid var(--hair); border-radius:4px; font-size:14px; font-family:ui-monospace,monospace; }
-  button.act { margin-top:14px; background:var(--accent); color:#fff; border:none; padding:9px 18px; font-size:14px; border-radius:4px; cursor:pointer; }
-  button.act.gray { background:#666; }
-  .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+  :root {
+    --ink:#141814; --paper:#e9ebe3; --card:#f6f7f1; --accent:#0a7d4f;
+    --hair:#d6d8cd; --muted:#5c6158; --bad:#a03030; --chip:#eef0e8;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; background:var(--paper); color:var(--ink); display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 22px; border-bottom:2px solid var(--ink); background:var(--paper); }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand svg.mark { width:30px; height:30px; }
+  .brand svg.word { width:104px; height:44px; margin-top:-6px; }
+  .brand-tag { font-size:11px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; }
+  .net { margin-left:auto; font-family:ui-monospace,monospace; font-size:12px; background:var(--chip); border:1px solid var(--hair); padding:6px 12px; border-radius:20px; }
+  .net .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#999; margin-right:6px; }
+  .net.ok .dot { background:var(--accent); }
+  .net.bad .dot { background:var(--bad); }
+  .wrap { display:flex; flex:1; min-height:0; }
+  nav { width:190px; padding:16px 0; border-right:1px solid var(--hair); }
+  nav button { display:block; width:100%; text-align:left; background:none; border:none; padding:11px 22px; font-size:14px; color:var(--ink); cursor:pointer; border-left:3px solid transparent; }
+  nav button:hover { background:var(--chip); }
+  nav button.on { border-left-color:var(--accent); background:var(--chip); font-weight:600; }
+  main { flex:1; padding:20px 24px; overflow:auto; }
+  .card { background:var(--card); border:1px solid var(--hair); border-radius:10px; padding:18px 20px; margin-bottom:16px; max-width:760px; }
+  h2 { font-size:15px; margin:0 0 4px; letter-spacing:.04em; }
+  .sub { font-size:12px; color:var(--muted); margin:0 0 12px; }
+  label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; margin:12px 0 4px; }
+  input, select { width:100%; padding:9px 11px; border:1px solid var(--hair); border-radius:6px; font-size:14px; font-family:ui-monospace,monospace; background:#fff; }
+  button.act { background:var(--accent); color:#fff; border:none; padding:10px 18px; font-size:14px; border-radius:6px; cursor:pointer; margin-top:14px; }
+  button.act.gray { background:var(--ink); }
+  button.act:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; }
   .row > div { flex:1; min-width:180px; }
-  #out { margin-top:16px; padding:10px 12px; border-left:3px solid var(--accent); background:#fff; font-family:ui-monospace,monospace; font-size:13px; white-space:pre-wrap; word-break:break-all; display:none; }
-  #out.bad { border-left-color: var(--bad); }
-  table { border-collapse:collapse; width:100%; max-width:640px; margin-top:10px; }
-  td, th { border:1px solid var(--hair); padding:6px 10px; font-size:13px; text-align:left; }
-  th { background:var(--paper); }
-  .hint { font-size:12px; color:#666; margin-top:6px; }
+  .big { font-size:34px; font-weight:600; font-family:ui-monospace,monospace; margin:6px 0 2px; }
+  .big .unit { font-size:14px; color:var(--muted); font-weight:400; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-top:14px; }
+  .tile { background:var(--chip); border:1px solid var(--hair); border-radius:8px; padding:10px 12px; }
+  .tile .k { font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .tile .v { font-family:ui-monospace,monospace; font-size:14px; margin-top:3px; word-break:break-all; }
+  .addr { font-family:ui-monospace,monospace; font-size:12px; word-break:break-all; background:var(--chip); border:1px solid var(--hair); border-radius:6px; padding:8px 10px; display:flex; align-items:center; gap:8px; }
+  .addr button { margin:0; padding:4px 10px; font-size:11px; flex:none; }
+  table { border-collapse:collapse; width:100%; }
+  td, th { padding:8px 6px; font-size:13px; text-align:left; border-bottom:1px solid var(--hair); }
+  th { font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  tr.sel { background:var(--chip); cursor:pointer; }
+  .out { margin-top:12px; padding:10px 12px; border-left:3px solid var(--accent); background:#fff; font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; word-break:break-all; display:none; border-radius:0 6px 6px 0; }
+  .out.bad { border-left-color:var(--bad); }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.5; }
   .mono { font-family:ui-monospace,monospace; }
   .hidden { display:none; }
+  footer { padding:10px 22px; border-top:1px solid var(--hair); font-size:11px; color:var(--muted); letter-spacing:.06em; }
 </style>
 </head>
 <body>
 <header>
-  <h1>VIDI WALLET</h1>
-  <span class="net" id="netface">network: —</span>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 96 96" aria-label="VIDI mark"><path fill="#141814" d="M7 14L42 84L54 84L89 14L75 14L56 52L56 61L40 61L40 52L21 14Z"/><rect x="40" y="45" width="16" height="16" fill="#0a7d4f"/></svg>
+    <svg class="word" viewBox="0 10 152 64" aria-label="VIDI"><g fill="#141814"><path d="M0 14L25 70L36 70L50 14L39 14L25 45L11 14Z"/><path d="M60 14h11v56H60z"/><path fill-rule="evenodd" d="M79 14h11v56H79zM90 14h31l9 28-9 28H90zM101 25h12l5 17-5 17h-12z"/><path d="M139 14h11v56h-11z"/></g></svg>
+  </div>
+  <div class="brand-tag">Mine on the level. AI work, human vidi.</div>
+  <div class="net" id="net"><span class="dot"></span><span id="net-text">not configured</span></div>
 </header>
-<nav id="tabs">
-  <button class="on" data-t="settings">Settings</button>
-  <button data-t="keys">Keys</button>
-  <button data-t="send">Send</button>
-  <button data-t="escrow">Escrow</button>
-</nav>
-<main>
-  <section id="p-settings">
-    <p>The node address you connect to, and its TLS fingerprint pin (16 hex chars — the node prints it on its startup line). Multiple pins: comma-separated.</p>
-    <label>Node RPC address</label>
-    <input id="s-node" placeholder="127.0.0.1:9211">
-    <label>TLS pin (sha256 hex16 of the node certificate)</label>
-    <input id="s-pin" placeholder="555a8bb84cc117e9">
-    <label style="display:flex;align-items:center;gap:8px;margin-top:14px"><input type="checkbox" id="s-tls" style="width:auto"> Use TLS (required on mainnet)</label>
-    <button class="act" id="b-save">Save settings</button>
-    <button class="act gray" id="b-ping">Test connection</button>
-    <div class="hint">Keys live on this machine only. Nothing is ever uploaded anywhere; the wallet talks to one node you point it at.</div>
-  </section>
+<div class="wrap">
+  <nav id="tabs">
+    <button class="on" data-t="overview">Overview</button>
+    <button data-t="keys">Keys</button>
+    <button data-t="send">Send</button>
+    <button data-t="escrow">Escrow</button>
+    <button data-t="settings">Settings</button>
+  </nav>
+  <main>
+    <section id="p-overview">
+      <div class="card">
+        <h2>Wallet</h2>
+        <p class="sub">The selected key's live face from your node. Coins in escrow are mining income waiting for a seal, or an HTLC lock — the ledger shows which.</p>
+        <div class="row" style="align-items:center">
+          <div style="flex:2"><label>Key</label><select id="ov-key"></select></div>
+          <div style="flex:0"><button class="act" id="b-refresh" style="margin-top:16px">Refresh</button></div>
+        </div>
+        <div class="big" id="ov-balance">— <span class="unit">tVIDI</span></div>
+        <div class="grid" id="ov-grid">
+          <div class="tile"><div class="k">locked</div><div class="v" id="ov-locked">—</div></div>
+          <div class="tile"><div class="k">in escrow</div><div class="v" id="ov-escrow">—</div></div>
+          <div class="tile"><div class="k">escrow entries</div><div class="v" id="ov-entries">—</div></div>
+          <div class="tile"><div class="k">used nonce</div><div class="v" id="ov-nonce">—</div></div>
+          <div class="tile"><div class="k">registered</div><div class="v" id="ov-reg">—</div></div>
+        </div>
+        <div style="margin-top:14px"><div class="k" style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">address</div><div class="addr"><span id="ov-addr" style="flex:1">—</span><button class="act gray" id="b-copy" style="margin:0">Copy</button></div></div>
+      </div>
+    </section>
 
-  <section id="p-keys" class="hidden">
-    <div class="row">
-      <div><label>New key name</label><input id="k-name" placeholder="savings"></div>
-      <div style="flex:0"><button class="act" id="b-kcreate">Create key</button></div>
-    </div>
-    <table id="k-table"><thead><tr><th>Name</th><th>Address</th></tr></thead><tbody></tbody></table>
-    <div class="hint">The address is derived from the key and shown on creation. An address only needs the public key once its first transaction registers it.</div>
-  </section>
+    <section id="p-keys" class="hidden">
+      <div class="card">
+        <h2>Keys</h2>
+        <p class="sub">Keys live on this machine only, owner-private, derived from 32 bytes of OS randomness. Nothing ever leaves this machine except signed transactions to your node.</p>
+        <div class="row" style="align-items:flex-end">
+          <div style="flex:2"><label>New key name</label><input id="k-name" placeholder="savings"></div>
+          <div style="flex:0"><button class="act" id="b-kcreate">Create key</button></div>
+        </div>
+        <table id="k-table" style="margin-top:16px"><thead><tr><th>Name</th><th>Address</th><th>Balance</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
 
-  <section id="p-send" class="hidden">
-    <label>From key</label><select id="sd-key"></select>
-    <label>To address (vidi1…)</label><input id="sd-to" placeholder="vidi1…">
-    <label>Amount (tVIDI, up to 9 decimals)</label><input id="sd-amount" placeholder="5">
-    <button class="act" id="b-send">Send</button>
-    <div class="hint">The fee is priced off the node's status face with two blocks of headroom, signed before submission.</div>
-  </section>
+    <section id="p-send" class="hidden">
+      <div class="card">
+        <h2>Send</h2>
+        <p class="sub">The fee is priced off the node's status face with two blocks of headroom; the signature covers it.</p>
+        <label>From key</label><select id="sd-key"></select>
+        <label>To address (vidi1…)</label><input id="sd-to" placeholder="vidi1…">
+        <label>Amount (tVIDI, up to 9 decimals)</label><input id="sd-amount" placeholder="5">
+        <button class="act" id="b-send">Sign and send</button>
+      </div>
+    </section>
 
-  <section id="p-escrow" class="hidden">
-    <p>A hash time-lock escrow: lock coins for someone behind a secret only they hold. The chain settles it — no custodian. <span class="mono">sha256(secret) = hash</span>.</p>
-    <div class="row">
-      <div><label>From key (seller / creator)</label><select id="e-key"></select></div>
-      <div><label>To address (buyer)</label><input id="e-to" placeholder="vidi1…"></div>
-    </div>
-    <div class="row">
-      <div><label>Amount (tVIDI)</label><input id="e-amount" placeholder="25"></div>
-      <div><label>Timeout height (absolute block)</label><input id="e-timeout" placeholder="5000"></div>
-    </div>
-    <label>Escrow hash (64 hex — sha256 of the buyer's secret)</label><input id="e-hash" placeholder="c4ed6cc9…">
-    <button class="act" id="b-ecreate">Create escrow</button>
-    <div class="hint" id="e-window"></div>
+    <section id="p-escrow" class="hidden">
+      <div class="card">
+        <h2>Escrow — create (seller side)</h2>
+        <p class="sub">Lock coins for someone behind a secret only they hold: <span class="mono">sha256(secret) = hash</span>. The chain settles it — no custodian.</p>
+        <div class="row">
+          <div><label>From key (seller)</label><select id="e-key"></select></div>
+          <div><label>To address (buyer)</label><input id="e-to"></div>
+        </div>
+        <div class="row">
+          <div><label>Amount (tVIDI)</label><input id="e-amount"></div>
+          <div><label>Timeout height (absolute block)</label><input id="e-timeout"></div>
+        </div>
+        <label>Escrow hash (64 hex — sha256 of the buyer's secret)</label><input id="e-hash">
+        <button class="act" id="b-ecreate">Create escrow</button>
+        <div class="hint" id="e-window">tip unknown until you connect.</div>
+      </div>
+      <div class="card">
+        <h2>Escrow — claim (buyer side)</h2>
+        <p class="sub">Reveal the secret to collect. The claim fee comes from <strong>your</strong> balance — hold a small dust first. The reveal itself is the payment proof, public from that block on.</p>
+        <div class="row">
+          <div><label>From key (buyer)</label><select id="c-key"></select></div>
+          <div><label>Hash (64 hex)</label><input id="c-hash"></div>
+        </div>
+        <label>Secret (64 hex)</label><input id="c-secret">
+        <button class="act" id="b-eclaim">Claim</button>
+      </div>
+      <div class="card">
+        <h2>Escrow — refund (creator, timeout arm)</h2>
+        <p class="sub">At or after the timeout the chain auto-returns the escrow (fee-free). Submitting a refund that lands in the timeout block settles it explicitly instead.</p>
+        <div class="row">
+          <div><label>From key (seller)</label><select id="r-key"></select></div>
+          <div><label>Hash (64 hex)</label><input id="r-hash"></div>
+        </div>
+        <button class="act gray" id="b-erefund">Refund</button>
+      </div>
+      <div class="card">
+        <h2>Buyer helper — mint a secret</h2>
+        <p class="sub">Generate a fresh secret here, keep it private, hand only the hash to the seller. This page forgets it on reload.</p>
+        <button class="act gray" id="b-mint">Generate secret + hash</button>
+        <div class="out" id="o-mint"></div>
+      </div>
+    </section>
 
-    <hr style="border:none;border-top:1px solid var(--hair);margin:22px 0">
-    <div class="row">
-      <div><label>Claim key (buyer)</label><select id="c-key"></select></div>
-      <div><label>Hash (64 hex)</label><input id="c-hash"></div>
-    </div>
-    <label>Secret (64 hex — revealed on-chain, that reveal is the payment proof)</label><input id="c-secret">
-    <button class="act" id="b-eclaim">Claim</button>
-
-    <hr style="border:none;border-top:1px solid var(--hair);margin:22px 0">
-    <div class="row">
-      <div><label>Refund key (creator, at/after the timeout height)</label><select id="r-key"></select></div>
-      <div><label>Hash (64 hex)</label><input id="r-hash"></div>
-    </div>
-    <button class="act gray" id="b-erefund">Refund</button>
-  </section>
-
-  <div id="out"></div>
-</main>
+    <section id="p-settings" class="hidden">
+      <div class="card">
+        <h2>Node settings</h2>
+        <p class="sub">One node, pinned by its certificate fingerprint (the node prints it on its startup line). Keys never leave this machine.</p>
+        <label>Node RPC address</label><input id="s-node" placeholder="127.0.0.1:9211">
+        <label>TLS pin (sha256 hex16 — comma-separate multiple pins)</label><input id="s-pin" placeholder="555a8bb84cc117e9">
+        <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;color:var(--ink)"><input type="checkbox" id="s-tls" style="width:auto"> Use TLS (required on mainnet)</label>
+        <div class="row" style="margin-top:6px">
+          <div style="flex:0"><button class="act" id="b-save">Save</button></div>
+          <div style="flex:0"><button class="act gray" id="b-ping">Test connection</button></div>
+        </div>
+      </div>
+    </section>
+    <div class="out" id="out"></div>
+  </main>
+</div>
+<footer>VIDI · 70% miners / 30% stakers / 0% developers · ML-DSA-87 (FIPS 204) · Trust nothing, check everything.</footer>
 <script>
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__.core;
-function show(id, ok) { const o = $('out'); o.style.display='block'; o.className = ok ? '' : 'bad'; o.textContent = typeof id === 'string' ? id : JSON.stringify(id, null, 2); }
-async function refreshKeys() {
-  const keys = await tauri.invoke('keys_list');
-  for (const sel of ['sd-key','e-key','c-key','r-key']) {
-    const s = $(sel); s.innerHTML = '';
-    for (const k of keys) { const o = document.createElement('option'); o.textContent = k; s.appendChild(o); }
-  }
-  const tb = $('k-table').querySelector('tbody'); tb.innerHTML = '';
-  for (const k of keys) {
-    const addr = await tauri.invoke('key_balance', { name: k }).then(r => r.address).catch(() => '(locked)');
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${k}</td><td class="mono" style="word-break:break-all">${addr}</td>`;
-    tb.appendChild(tr);
-  }
-}
+const fmt = (atoms) => atoms == null ? '—' : (BigInt(atoms) / 1000000000n).toString() + '.' + (BigInt(atoms) % 1000000000n / 10000000n).toString().padStart(2,'0').slice(0,2);
+function show(text, ok=true) { const o = $('out'); o.style.display='block'; o.className = 'out' + (ok ? '' : ' bad'); o.textContent = typeof text === 'string' ? text : JSON.stringify(text, null, 2); }
 async function refreshNet() {
   const s = await tauri.invoke('settings_get');
   $('s-node').value = s.node || ''; $('s-pin').value = s.pin || ''; $('s-tls').checked = !!s.tls;
-  $('netface').textContent = 'network: ' + (s.node ? s.node + (s.tls ? ' (tls)' : ' (plain)') : 'not configured');
-  const t = await tauri.invoke('settings_get');
-  if (s.node) tauri.invoke('net_ping').then(r => { $('netface').textContent = 'network: ' + r; }).catch(() => {});
-}
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('#tabs button').forEach(x => x.classList.remove('on'));
-  b.classList.add('on');
-  document.querySelectorAll('main section').forEach(x => x.classList.add('hidden'));
-  $('p-' + b.dataset.t).classList.remove('hidden');
-  if (b.dataset.t !== 'settings') refreshKeys();
-});
-$('b-save').onclick = async () => {
-  try { await tauri.invoke('settings_save', { node: $('s-node').value.trim(), pin: $('s-pin').value.trim(), tls: $('s-tls').checked }); show('saved.', true); refreshNet(); }
-  catch (e) { show(String(e), false); }
-};
-$('b-ping').onclick = async () => { try { show(await tauri.invoke('net_ping'), true); } catch (e) { show(String(e), false); } };
-$('b-kcreate').onclick = async () => { try { const a = await tauri.invoke('key_create', { name: $('k-name').value.trim() }); show('address: ' + a, true); refreshKeys(); } catch (e) { show(String(e), false); } };
-$('b-send').onclick = async () => { try { show(await tauri.invoke('key_send', { name: $('sd-key').value, to: $('sd-to').value.trim(), amount: $('sd-amount').value.trim() }), true); } catch (e) { show(String(e), false); } };
-$('b-ecreate').onclick = async () => {
+  const net = $('net');
+  if (!s.node) { net.className = 'net'; $('net-text').textContent = 'not configured'; return; }
   try {
-    const r = await tauri.invoke('key_balance', { name: $('e-key').value });
-    const tip = r.tip; const lo = tip + 10, hi = tip + 43200;
-    $('e-window').textContent = `tip is ${tip}: the timeout must ride (${lo}, ${hi}]`;
-    show(await tauri.invoke('htlc_create', { name: $('e-key').value, to: $('e-to').value.trim(), amount: $('e-amount').value.trim(), hash: $('e-hash').value.trim(), timeout: Number($('e-timeout').value) }), true);
+    const r = await tauri.invoke('net_ping');
+    net.className = 'net ok'; $('net-text').textContent = r;
+  } catch (e) {
+    net.className = 'net bad'; $('net-text').textContent = 'unreachable';
+  }
+}
+async function refreshKeys() {
+  const keys = await tauri.invoke('keys_list');
+  for (const sel of ['ov-key','sd-key','e-key','c-key','r-key']) {
+    const cur = $(sel).value; const s = $(sel); s.innerHTML = '';
+    for (const k of keys) { const o = document.createElement('option'); o.textContent = k; s.appendChild(o); }
+    if (keys.includes(cur)) s.value = cur;
+  }
+  const tb = $('k-table').querySelector('tbody'); tb.innerHTML = '';
+  for (const k of keys) {
+    const tr = document.createElement('tr'); tr.className = 'sel';
+    let addr = '', bal = '—';
+    try { const r = await tauri.invoke('key_balance', { name: k }); addr = r.address; bal = fmt(r.acct?.balance); } catch { addr = '(node unreachable)'; }
+    tr.innerHTML = `<td>${k}</td><td class="mono" style="word-break:break-all;max-width:280px">${addr}</td><td class="mono">${bal}</td><td style="max-width:60px"><button class="act gray" style="margin:0;padding:3px 8px;font-size:11px">Use</button></td>`;
+    tr.lastElementChild.firstElementChild.onclick = () => { for (const sel of ['ov-key','sd-key']) $(sel).value = k; tab('overview'); refreshOverview(); };
+    tb.appendChild(tr);
+  }
+}
+async function refreshOverview() {
+  const k = $('ov-key').value; if (!k) { return; }
+  try {
+    const r = await tauri.invoke('key_balance', { name: k });
+    $('ov-balance').innerHTML = fmt(r.acct?.balance) + ' <span class="unit">tVIDI</span>';
+    $('ov-locked').textContent = fmt(r.acct?.locked);
+    $('ov-escrow').textContent = fmt(r.acct?.escrow);
+    $('ov-entries').textContent = r.acct?.escrow_entries ?? '—';
+    $('ov-nonce').textContent = r.acct?.nonce ?? '—';
+    $('ov-reg').textContent = r.acct?.registered ? 'yes' : 'no';
+    $('ov-addr').textContent = r.address;
+    if (r.tip) { const lo = r.tip + 10, hi = r.tip + 43200; $('e-window').textContent = `tip is ${r.tip}: the timeout must ride (${lo}, ${hi}]`; }
   } catch (e) { show(String(e), false); }
+}
+function tab(t) {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === t));
+  document.querySelectorAll('main section').forEach(x => x.classList.add('hidden'));
+  $('p-' + t).classList.remove('hidden');
+  if (t !== 'settings') refreshKeys().then(() => { if (t === 'overview') refreshOverview(); if (t === 'escrow') refreshOverview(); });
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.t));
+$('b-copy').onclick = () => { navigator.clipboard.writeText($('ov-addr').textContent); show('address copied.', true); };
+$('b-refresh').onclick = () => { refreshKeys(); refreshOverview(); };
+$('b-save').onclick = async () => { try { await tauri.invoke('settings_save', { node: $('s-node').value.trim(), pin: $('s-pin').value.trim(), tls: $('s-tls').checked }); show('saved.', true); refreshNet(); } catch (e) { show(String(e), false); } };
+$('b-ping').onclick = async () => { try { show(await tauri.invoke('net_ping'), true); refreshNet(); } catch (e) { show(String(e), false); } };
+$('b-kcreate').onclick = async () => { try { const a = await tauri.invoke('key_create', { name: $('k-name').value.trim() }); show('created.\naddress: ' + a + '\n\nthe key file is owner-private on this machine; the address registers on its first spend.', true); refreshKeys(); } catch (e) { show(String(e), false); } };
+$('b-send').onclick = async () => { try { show(await tauri.invoke('key_send', { name: $('sd-key').value, to: $('sd-to').value.trim(), amount: $('sd-amount').value.trim() }), true); refreshOverview(); } catch (e) { show(String(e), false); } };
+$('b-ecreate').onclick = async () => { try { show(await tauri.invoke('htlc_create', { name: $('e-key').value, to: $('e-to').value.trim(), amount: $('e-amount').value.trim(), hash: $('e-hash').value.trim(), timeout: Number($('e-timeout').value) }), true); refreshOverview(); } catch (e) { show(String(e), false); } };
+$('b-eclaim').onclick = async () => { try { show(await tauri.invoke('htlc_claim', { name: $('c-key').value, hash: $('c-hash').value.trim(), secret: $('c-secret').value.trim() }), true); refreshOverview(); } catch (e) { show(String(e), false); } };
+$('b-erefund').onclick = async () => { try { show(await tauri.invoke('htlc_refund', { name: $('r-key').value, hash: $('r-hash').value.trim() }), true); refreshOverview(); } catch (e) { show(String(e), false); } };
+$('b-mint').onclick = async () => {
+  const b = new Uint8Array(32); crypto.getRandomValues(b);
+  const secret = [...b].map(x => x.toString(16).padStart(2,'0')).join('');
+  const hashBuf = await crypto.subtle.digest('SHA-256', b);
+  const hash = [...new Uint8Array(hashBuf)].map(x => x.toString(16).padStart(2,'0')).join('');
+  show('SECRET (keep private, claim with it):\n' + secret + '\n\nHASH (hand this to the seller):\n' + hash, true);
 };
-$('b-eclaim').onclick = async () => { try { show(await tauri.invoke('htlc_claim', { name: $('c-key').value, hash: $('c-hash').value.trim(), secret: $('c-secret').value.trim() }), true); } catch (e) { show(String(e), false); } };
-$('b-erefund').onclick = async () => { try { show(await tauri.invoke('htlc_refund', { name: $('r-key').value, hash: $('r-hash').value.trim() }), true); } catch (e) { show(String(e), false); } };
 refreshNet(); refreshKeys();
 </script>
 </body>

@@ -2,7 +2,7 @@
 
 **Języki:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
 
-> Podstawa tłumaczenia: zsynchronizowane z [README.md](README.md) w dniu 2026-12-13; kanoniczna wersja angielska jest rozstrzygająca.
+> Podstawa tłumaczenia: zsynchronizowane z [README.md](README.md) w dniu 2026-12-17; kanoniczna wersja angielska jest rozstrzygająca.
 
 **Przechowuj i przenoś VIDI za pomocą kluczy ML-DSA-87 (FIPS 204)** — nigdzie w
 stosie nie ma ECDSA. To aplikacja portfela projektu fair launch VIDI; węzeł, z
@@ -64,6 +64,8 @@ cargo run --release -- gov-challenge my.key 127.0.0.1:9211 evidence.json
 
 Pliki kluczy to tajemnice — nigdy ich nie commitować (`.gitignore` wyklucza
 `*.key`).
+
+Łączenie się z węzłem poza własną maszyną na mainnecie jeździ na przypiętym TLS — ustaw `TN_NODE_PIN`, zanim skierujesz portfel na zdalny węzeł (zob. §10).
 
 ---
 
@@ -206,7 +208,7 @@ dokładne atomy.
 |---|---|
 | 0 | sukces (domniemany — polecenie wypisuje wynik i wraca); notatka „no acct answer" w `balance` to wynik tylko do odczytu na fejsie sukcesu |
 | 1 | keygen odmawia nadpisania; brak użytecznej odpowiedzi `acct` przy budowaniu tx; węzeł nieosiągalny przy submit; transakcja odrzucona przez węzeł |
-| 2 | błędy usage/argumentów — nieznane polecenie, zła liczba argumentów, flaga w miejscu pozycyjnym, zniekształcona kwota, zły adres, nieznany parametr zarządzania, złe id propozycji, nieparsowalny JSON dowodu; także błąd podpisywania, który nie jest błędem self-verify, oraz błąd pobrania opłaty |
+| 2 | błędy usage/argumentów — nieznane polecenie, zła liczba argumentów, flaga w miejscu pozycyjnym, zniekształcona kwota, zły adres, nieznany parametr zarządzania, złe id propozycji, nieparsowalny JSON dowodu; także błąd podpisywania, który nie jest błędem self-verify, oraz błąd pobrania opłaty, oraz odmowę połączenia bez pinu w sieci tylko-TLS (`TN_NODE_PIN` nieustawione w sieci nie-testowej) |
 | 3 | self-verify nie powiodło się (nigdy nie dostarczać podpisu, którego nie mogliśmy zweryfikować); niezgodność paranoicznego podwójnego podpisu / odbudowy |
 | 4 | błędy fejsu klucza — bramka uprawnień, nieczytelny plik klucza, nieprawidłowa zawartość klucza, niezapisywalny plik klucza, nieczytelny plik wejściowy, CSPRNG niedostępny |
 
@@ -221,9 +223,12 @@ wypisuje tabelę poleceń na stderr i kończy z kodem 2.
 | zmienna | domyślnie | znaczenie |
 |---|---|---|
 | `TN_WALLET_PARANOID` | nieustawiona | ustaw na dowolną wartość, aby włączyć paranoiczne podwójne kontrole (ponowne podpisywanie tx wartości / odbudowa tx zarządzania; każde odstępstwo kończy exit 3, nic nie zgłoszone) |
+| `TN_NODE_TLS` | automatyczny | transport dla RPC węzła: nieustawione oznacza TLS w każdej sieci nie-testowej i plaintext w `vidi/test`; `1` wymusza TLS, `0` wymusza plaintext (węzeł mainnetu odrzuca plaintext — nie istnieje cicha prewersja) |
+| `TN_NODE_PIN` | pusty | odciski certyfikatów, którym portfel ufa, rozdzielone przecinkami — pierwsze 16 znaków szesnastkowych SHA-256 nad pełnym DER-em certyfikatu węzła. Obowiązkowe na mainnecie: bez niego każde polecenie online odmawia połączenia (exit 2) |
 
 ## 10. Zgodność z węzłem
 
+- **Mainnet jest tylko-TLS, a portfel dzwoni z pinem albo wcale.** Węzeł nie-testowy odrzuca dialery RPC w plaintext, a portfel odmawia dzwonienia bez pinu: bez `TN_NODE_PIN` każde polecenie online kończy kodem 2 i komunikatem `network vidi/mainnet is TLS-only and TN_NODE_PIN is empty — refusing to dial the node unpinned`. Ta odmowa to działający projekt fail-closed, a nie błąd do obejścia — ustaw pin. Każdy węzeł wypisuje własny odcisk w swoim wierszu startowym; wartość jest stabilna między restartami. Dla publicznego przekaźnika RPC (`relay.vidichain.com:9211`) pin jest opublikowany na stronie pobierania vidi-node pod «Mainnet identity — gossip and RPC pins». GUI niesie tę samą zasadę — wklej odcisk w jej pole pinu TLS.
 - Powierzchnia transakcji: **tylko fejs v0.3** (`TxV03` — przelewy, stake
   `lock`/`unlock`, zarządzanie). Starsze węzły odrzucają fejs v0.3 z założenia —
   fail-closed. Fejs wire v0.2 zniknął, twarde cięcie, bez dual-read.
