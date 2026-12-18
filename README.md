@@ -1,7 +1,5 @@
 # vidi-wallet — post-quantum wallet for VIDI
 
-**Languages:** [English](README.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [Español](README.es.md) · [Français](README.fr.md) · [עברית](README.he.md) · [Hrvatski](README.hr.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português](README.pt.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Slovenčina](README.sk.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [简体中文](README.zh.md)
-
 **Hold and move VIDI with ML-DSA-87 (FIPS 204) keys** — there is no ECDSA
 anywhere in the stack. This is the wallet application of the VIDI fair-launch
 project; the node it talks to lives in the sibling repository
