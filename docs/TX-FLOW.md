@@ -17,9 +17,17 @@ wallet bounds the response at the SDK's `RESPONSE_LINE_MAX_BYTES`).
 | `{"pool": null}` | `pool.txs` — array of wire-hex txs | count this address's in-flight txs |
 | `{"status": null}` | fee schedule fields | price the transaction (SDK `fee_from_status`) |
 | `{"submit": {"tx": "<hex>"}}` | `ok` / `tx_id`, or `err` | submit the canonical standalone encoding |
+| `{"seal": {"face": "<hex>"}}` | `{"sealr": {"ok": true, "id": …}}` or `{"sealr": {"ok": false, "err": …}}` | submit one rebuilt mining-escrow seal (the `claim` transport) |
 
 Transport failures become a typed `rpc_err` value, not a panic. Callers decide:
 read-only display degrades with a warning; tx construction fails closed.
+
+The `acct` answer additionally carries `escrow_list` — the additive
+`[height, amount]` pairs the `claim` face spends. The claim transport is
+not a transaction: seals carry no fee field and no nonce is spent, and
+the ack rides the action-verb convention (`{"sealr"}`); a node without
+the face answers the top-level `{"err":"unknown rpc"}` and the wallet
+stops honestly (the claim-transport node build is the v0.4.0 line).
 
 ## 2. The transaction object (v0.3)
 

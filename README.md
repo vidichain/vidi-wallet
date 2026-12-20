@@ -74,6 +74,7 @@ Connecting to a node outside your machine rides pinned TLS on mainnet — set
 | `send <key-file> <node> <to> <tVIDI>` | transfer to a `vidi1…` address |
 | `lock <key-file> <node> <tVIDI>` | submit a stake-lock transaction |
 | `unlock <key-file> <node> <tVIDI>` | submit a stake-unlock transaction |
+| `claim <key-file> <node>` | claim outstanding mining escrow as seals (free — seals carry no fee and no nonce is spent) |
 | `htlc-create <key-file> <node> <to> <tVIDI> <hash-hex32> <timeout-height>` | lock `tVIDI` in an on-chain HTLC escrow for `<to>`: claimable by whoever reveals a `secret` with `sha256(secret) = hash`, strictly before `timeout-height` (absolute block height in `(tip+10, tip+43200]`); refundable by you at/after it |
 | `htlc-claim <key-file> <node> <hash-hex32> <secret-hex32>` | claim a live HTLC escrow addressed to you by revealing its secret |
 | `htlc-refund <key-file> <node> <hash-hex32>` | return a live HTLC escrow you created to yourself, at/after its timeout height |
@@ -190,12 +191,48 @@ display convenience only; transactions always carry exact atoms.
 
 ---
 
-## 8. Exit codes
+## 8. The mining escrow claim (`claim`)
+
+`claim <key-file> <node>` converts your outstanding mining escrow into
+on-chain seals. The node credits every accepted own block as an escrow
+entry — one `[height, amount]` pair, exposed by the `acct` face's
+additive `escrow_list` field — and an entry left unclaimed past the
+burn window is burned. The wallet:
+
+1. reads `escrow_list` from the `acct` face and partitions it against
+   the burn window (an entry whose height sits more than `ESCROW_WINDOW`
+   below the tip would be burned);
+2. groups the claimable heights into seal ranges a `validate_seal`
+   accepts: at most `SEAL_RUN_MAX` entries per seal, span at most
+   `ESCROW_WINDOW`, never crossing a sealed height — the `{"mine"}`
+   face's `sealed` list is the double-seal wall;
+3. rebuilds each seal through the tnet-core faces only (`seal_leaf` +
+   `merkle_root` + `SealV03` + `sign_seal`) and submits it over the
+   `{"seal":{"face":"<hex>"}}` RPC.
+
+Seals carry no fee field — claiming is **free**, and no nonce is spent,
+so `claim` never disturbs the send pipeline's nonce accounting.
+
+**Node prerequisite**: both the `escrow_list` field and the `{"seal"}`
+verb need the claim-transport node build (the **v0.4.0 line**). Against
+an older node the command prints a `FATAL` line saying exactly that and
+exits **1** without retrying the remaining seals.
+
+Outcomes: `no escrow entries` (nothing outstanding, exit **0**);
+`done: N seal(s) claimed M entries, X tVIDI` on success (exit **0**);
+a refused seal prints the node's own refusal words
+(`claim err: seal … err=…`) and the command exits **1** at the end if
+any seal was refused; a malformed `escrow_list` or an amount-sum
+overflow is a local `FATAL` before anything is submitted (exit **1**).
+
+---
+
+## 9. Exit codes
 
 | code | trigger |
 |---|---|
 | 0 | success (implicit — the command prints its result and returns); `balance`'s "no acct answer" note is a success-face read-only outcome |
-| 1 | keygen refusing to overwrite; no usable `acct` answer when building a tx; node unreachable at submit; a transaction refused by the node |
+| 1 | keygen refusing to overwrite; no usable `acct` answer when building a tx or reading the escrow entries; node unreachable at submit; a transaction refused by the node; a refused escrow seal, the old-node claim-transport FATAL, a malformed `escrow_list`, or a claim amount-sum overflow |
 | 2 | usage / argument errors — unknown command, wrong arity, a flag in a positional slot, a malformed amount, a bad address, an unknown governance parameter, a bad proposal id, unparsable evidence JSON; also a signing failure that is not a self-verify failure, a fee intake failure, and the TLS-only unpinned-dial refusal (`TN_NODE_PIN` unset on a non-test network) |
 | 3 | self-verify failed (never ship a signature we could not verify); paranoid double-sign / rebuild mismatch |
 | 4 | key-face failures — permission gate, unreadable key file, invalid key contents, unwritable key file, unreadable input file, CSPRNG unavailable |
@@ -206,7 +243,7 @@ table on stderr and exits 2.
 
 ---
 
-## 9. Environment
+## 10. Environment
 
 | var | default | meaning |
 |---|---|---|
@@ -214,7 +251,7 @@ table on stderr and exits 2.
 | `TN_NODE_TLS` | auto | transport for the node RPC: unset means TLS on every non-test network and plaintext on `vidi/test`; `1` forces TLS, `0` forces plaintext (a mainnet node refuses plaintext — no silent fallback exists) |
 | `TN_NODE_PIN` | empty | comma-separated certificate fingerprints the wallet trusts — the first 16 hex characters of the SHA-256 over the node certificate's full DER. Mandatory on mainnet: without it every online command refuses to dial (exit 2) |
 
-## 10. Node compatibility
+## 11. Node compatibility
 
 - **Mainnet is TLS-only, and the wallet dials pinned or not at all.** A
   non-test node refuses plaintext RPC dialers, and the wallet refuses to
@@ -234,9 +271,13 @@ table on stderr and exits 2.
 - The wallet speaks newline-JSON RPC to the node (`acct`, `pool`, `status`,
   `submit`) and bounds every response line; a malformed response is a typed
   error, never a panic.
+- Claim transport: the `claim` verb needs the claim-transport node build
+  (the **v0.4.0 line** — the `acct` face's `escrow_list` field plus the
+  `{"seal"}` verb). Against an older node it stops honestly (exit 1, no
+  retry); the transaction verbs keep working against v0.3-face nodes.
 - The offline faces (`keygen`, `show`, `sign-file`) need no node.
 
-## 11. Boundary conditions and known limitations
+## 12. Boundary conditions and known limitations
 
 - Exact arity applies to every verb: `keygen` and `show` refuse surplus
   arguments with the usage face (exit 2), like the online verbs.
@@ -257,7 +298,7 @@ table on stderr and exits 2.
 
 ---
 
-## 12. Layout and how the code is organized
+## 13. Layout and how the code is organized
 
 `crates/vidi-wallet/src/main.rs` (one auditable file, ~1600 lines):
 
@@ -274,7 +315,7 @@ Cross-workspace note: depends on `tnet-core` from the sibling `vidi-node`
 workspace via a relative path (valid within this monorepo), and on `vidi-sdk`
 for the fee and governance builders.
 
-## 13. Tests
+## 14. Tests
 
 `cargo test -p vidi-wallet` runs the unit pins (amounts, addresses, birth gate,
 governance parsing), the audit regressions (hostile acct/pool faces, surplus
@@ -288,7 +329,7 @@ The two end-to-end tests additionally drive a real node: they require the
 `VIDID_GENESIS_EXE=<path>`. Without that env variable the two e2e tests fail by
 design with build instructions — they are never a silent skip.
 
-## 14. Release packages
+## 15. Release packages
 
 `tools/make_release_packages.ps1` (Windows) and
 `tools/make_release_packages.sh` (Linux) each produce one installer from a plain
@@ -308,7 +349,7 @@ governance) additionally need a node of at least v0.3 from
 
 Testnet tokens have no value.
 
-## 15. P2P escrow workflow (HTLC)
+## 16. P2P escrow workflow (HTLC)
 
 The three `htlc-*` commands are the wallet face of the chain's native
 hash time-lock contract (tx kinds 7/8/9). They let two parties who do not
