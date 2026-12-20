@@ -1904,10 +1904,18 @@ fn cmd_claim(node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_hex66: &str)
         claimable.len(),
         mine.sealed.len()
     );
+    let dry = std::env::var_os("TN_WALLET_CLAIM_DRY").is_some();
+    if dry {
+        eprintln!(
+            "claim dry run: TN_WALLET_CLAIM_DRY is set — seals are built and \
+             printed below, nothing is submitted"
+        );
+    }
     let mut any_refused = false;
     let mut claimed_seals = 0u64;
     let mut claimed_entries = 0u64;
     let mut claimed_atoms = 0u64;
+    let mut dry_atoms = 0u64;
     for group in &groups {
         let first = group[0];
         let last = group[group.len() - 1];
@@ -1935,6 +1943,21 @@ fn cmd_claim(node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_hex66: &str)
                 std::process::exit(2);
             }
         };
+        if dry {
+            // dry path: the submit rpc below is unreachable — the built face
+            // is printed and the loop moves on before any {"seal"} dial
+            dry_atoms = dry_atoms.checked_add(atoms).unwrap_or_else(|| {
+                eprintln!("FATAL: claim amount total overflow");
+                std::process::exit(1);
+            });
+            println!(
+                "dry: seal id {our_id} h {first}..={last} count {} {} tVIDI face {}",
+                group.len(),
+                fmt_atoms(atoms),
+                tnet_core::tx::hex(&wire)
+            );
+            continue;
+        }
         let resp = rpc(
             node,
             serde_json::json!({"seal": {"face": tnet_core::tx::hex(&wire)}}),
@@ -1999,6 +2022,14 @@ fn cmd_claim(node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_hex66: &str)
                 any_refused = true;
             }
         }
+    }
+    if dry {
+        println!(
+            "dry done: {} seal(s) built {} tVIDI total, nothing submitted",
+            groups.len(),
+            fmt_atoms(dry_atoms)
+        );
+        return;
     }
     if claimed_seals > 0 {
         println!(

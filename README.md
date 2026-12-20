@@ -218,6 +218,12 @@ verb need the claim-transport node build (the **v0.4.0 line**). Against
 an older node the command prints a `FATAL` line saying exactly that and
 exits **1** without retrying the remaining seals.
 
+Dry runs: set `TN_WALLET_CLAIM_DRY` to any value — the command still reads
+`escrow_list` and the `{"mine"}` wall, partitions the entries, builds every
+seal and prints it (full face hex), and returns before the `{"seal"}` submit
+is ever dialed (`dry done: …, nothing submitted`, exit 0). This is the
+off-chain inspection face: nothing is submitted.
+
 Outcomes: `no escrow entries` (nothing outstanding, exit **0**);
 `done: N seal(s) claimed M entries, X tVIDI` on success (exit **0**);
 a refused seal prints the node's own refusal words
@@ -248,6 +254,7 @@ table on stderr and exits 2.
 | var | default | meaning |
 |---|---|---|
 | `TN_WALLET_PARANOID` | unset | set to any value to enable paranoid double-checks (re-sign value txs / rebuild governance txs; any divergence exits 3, nothing submitted) |
+| `TN_WALLET_CLAIM_DRY` | unset | set to any value to make `claim` a dry run: the escrow is read and partitioned and every seal is built and printed (full face hex, one line per seal plus a summary) but the `{"seal"}` submit is never dialed; the run ends with `dry done …, nothing submitted` (exit 0) |
 | `TN_NODE_TLS` | auto | transport for the node RPC: unset means TLS on every non-test network and plaintext on `vidi/test`; `1` forces TLS, `0` forces plaintext (a mainnet node refuses plaintext — no silent fallback exists) |
 | `TN_NODE_PIN` | empty | comma-separated certificate fingerprints the wallet trusts — the first 16 hex characters of the SHA-256 over the node certificate's full DER. Mandatory on mainnet: without it every online command refuses to dial (exit 2) |
 
