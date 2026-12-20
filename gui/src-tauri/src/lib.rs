@@ -487,6 +487,7 @@ pub fn send(
         amount: atoms,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: first_pk(registered, &pk),
         sig: Vec::new(),
     };
@@ -529,6 +530,7 @@ pub fn htlc_create(
         amount: atoms,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: first_pk(registered, &pk),
         sig: Vec::new(),
     };
@@ -558,6 +560,7 @@ pub fn htlc_claim(
         amount: 0,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: first_pk(registered, &pk),
         sig: Vec::new(),
     };
@@ -586,6 +589,7 @@ pub fn htlc_refund(
         amount: 0,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: first_pk(registered, &pk),
         sig: Vec::new(),
     };
