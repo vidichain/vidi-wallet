@@ -129,6 +129,7 @@ fn wire_face(from: [u8; 33]) -> String {
         amount: 1,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: None,
         sig: vec![0u8; tnet_core::keys::SIG_LEN],
     };

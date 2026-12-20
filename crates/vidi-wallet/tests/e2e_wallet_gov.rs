@@ -449,12 +449,16 @@ fn write_evidence_file(path: &Path) {
     let mut va = tnet_core::v03::VouchV03 {
         signer,
         block_hash: header_hash_v03(&ha).expect("hash a"),
+        work_nonce: [0u8; 32],
+        work_logits: [0u8; 32],
         sig: Vec::new(),
     };
     sign_vouch(&sk, &pk, &mut va).expect("sign a");
     let mut vb = tnet_core::v03::VouchV03 {
         signer,
         block_hash: header_hash_v03(&hb).expect("hash b"),
+        work_nonce: [0u8; 32],
+        work_logits: [0u8; 32],
         sig: Vec::new(),
     };
     sign_vouch(&sk, &pk, &mut vb).expect("sign b");

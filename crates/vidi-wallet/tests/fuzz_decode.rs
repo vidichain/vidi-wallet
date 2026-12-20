@@ -203,6 +203,7 @@ fn wire_edge() -> Vec<Vec<u8>> {
         amount: 7,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: Some(pk.clone()),
         sig: vec![0u8; SIG_LEN],
     };
@@ -333,6 +334,7 @@ fn fuzz_tx_struct_faces() {
         amount: 1,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: Some(pk.clone()),
         sig: vec![0u8; SIG_LEN],
     };
@@ -501,6 +503,7 @@ fn control_valid_inputs_stay_accepted() {
         amount: 1_500_000_000,
         ops: Vec::new(),
         gov: None,
+        challenge: None,
         first_pk: Some(pk.clone()),
         sig: vec![1u8; SIG_LEN],
     };

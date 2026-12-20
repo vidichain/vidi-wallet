@@ -565,6 +565,8 @@ fn mine_from_template(
             txs: body_txs,
             seals,
             vouches: vec![],
+            service_vouches: vec![],
+            seal_votes: vec![],
         },
     )
     .unwrap_or_else(|e| panic!("assemble template block h{height}: {e}"));

@@ -10,8 +10,10 @@ on:
 # checkout. The governance drill drives the gov door on a live node
 # spawned from the real vidid-genesis binary, so the node is built first
 # and handed over through VIDID_GENESIS_EXE; TN_TEST_SKIP_GPU=1 keeps
-# every GPU face out. The clones are pinned to released revisions,
-# bumped together with each release.
+# every GPU face out. The node and kernels clones are pinned to released
+# revisions (vidi-node v0.4.1, vidi-kernels v0.1.2), bumped together with
+# each release; the sdk clone pins a main revision until the next sdk
+# release carries the v0.4.1 wire shape (TxV03.challenge).
 
 jobs:
   gates:
@@ -20,9 +22,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: checkout the sibling repositories the manifest references
         run: |
-          git clone --depth 1 --branch v0.1.1 https://github.com/vidichain/vidi-node ../vidi-node
-          git clone --depth 1 --branch v0.1.1 https://github.com/vidichain/vidi-kernels ../vidi-kernels
-          git clone --depth 1 --branch v0.1.0 https://github.com/vidichain/vidi-sdk ../vidi-sdk
+          git clone --depth 1 --branch v0.4.1 https://github.com/vidichain/vidi-node ../vidi-node
+          git clone --depth 1 --branch v0.1.2 https://github.com/vidichain/vidi-kernels ../vidi-kernels
+          git clone https://github.com/vidichain/vidi-sdk ../vidi-sdk
+          git -C ../vidi-sdk checkout --detach 93e7eeb6b01ea9cc417888ca0ddab10200673e48
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

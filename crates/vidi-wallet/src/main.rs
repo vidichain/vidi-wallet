@@ -15,6 +15,7 @@
 //!   vidi-wallet send \<key-file> \<node> \<to> \<tVIDI>   transfer to a vidi1… address
 //!   vidi-wallet lock \<key-file> \<node> \<tVIDI>        submit a stake-lock transaction
 //!   vidi-wallet unlock \<key-file> \<node> \<tVIDI>      submit a stake-unlock transaction
+//!   vidi-wallet claim \<key-file> \<node>               claim mining escrow (seal submit; free)
 //!   vidi-wallet gov-propose \<key-file> \<node> <param> \<bps>   propose a governance parameter change
 //!   vidi-wallet gov-vote \<key-file> \<node> \<proposal-hex32> <yes|no>  vote on an open proposal
 //!   vidi-wallet gov-challenge \<key-file> \<node> <evidence.json>  submit vouch-equivocation evidence
@@ -27,12 +28,29 @@
 //! refused by the node verbatim until the governance activation height is
 //! set — the wallet builds and submits them all the same, and prints the
 //! node's refusal word for word. Testnet tokens have no value.
+//!
+//! The escrow claim face (`claim`): the wallet reads the account's
+//! outstanding mining escrow from the `acct` face's additive `escrow_list`
+//! field (one `[height, amount]` pair per accepted own block), partitions it
+//! against the burn window (an entry whose height sits more than
+//! ESCROW_WINDOW below the tip would be burned), groups the claimable
+//! heights into seal ranges a `validate_seal` accepts (at most SEAL_RUN_MAX
+//! entries per seal, span at most ESCROW_WINDOW, never crossing a sealed
+//! height — the `{"mine"}` face's `sealed` list is the DoubleSeal wall),
+//! rebuilds each seal through the tnet-core faces only (seal_leaf +
+//! merkle_root + SealV03 + sign_seal) and submits it over the
+//! `{"seal":{"face":"<hex>"}}` RPC. Seals carry no fee field — claiming is
+//! free, and no nonce is spent. Both the `escrow_list` field and the
+//! `{"seal"}` verb need the claim-transport node build (v0.4.0 line);
+//! against an older node the command says so honestly and exits without
+//! spinning or retrying.
 
 // Copyright 2026 The VIDI Project Authors
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 — see the LICENSE file
 // shipped alongside this crate. You may not use this file except in
 // compliance with the License.
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use zeroize::{Zeroize, Zeroizing};
@@ -96,7 +114,7 @@ fn main() {
             }
             cmd_sign_file(key_file, Path::new(&args[2]));
         }
-        "balance" | "send" | "lock" | "unlock" => cmd_online(&cmd, key_file, &args[2..]),
+        "balance" | "send" | "lock" | "unlock" | "claim" => cmd_online(&cmd, key_file, &args[2..]),
         "gov-propose" | "gov-vote" | "gov-challenge" => cmd_online(&cmd, key_file, &args[2..]),
         "htlc-create" | "htlc-claim" | "htlc-refund" => cmd_online(&cmd, key_file, &args[2..]),
         _ => usage(),
@@ -160,6 +178,7 @@ fn usage() -> ! {
          \x20 send    <key-file> <node> <to-vidi1-addr> <tVIDI>\n\
          \x20 lock    <key-file> <node> <tVIDI>\n\
          \x20 unlock  <key-file> <node> <tVIDI>\n\
+         \x20 claim   <key-file> <node>  claim mining escrow as seals (free — seals carry no fee)\n\
          \x20 htlc-create <key-file> <node> <to-vidi1-addr> <tVIDI> <hash-hex32> <timeout-height>\n\
          \x20 htlc-claim  <key-file> <node> <hash-hex32> <secret-hex32>\n\
          \x20 htlc-refund <key-file> <node> <hash-hex32>\n\
@@ -406,7 +425,7 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
     // the usage() face; surplus args now get it too. Counts INCLUDE the
     // node slot (rest[0]).
     let arity = match cmd {
-        "balance" => 1,
+        "balance" | "claim" => 1,
         "lock" | "unlock" => 2,
         "gov-challenge" => 2,
         "htlc-refund" => 2,
@@ -569,6 +588,7 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
                     amount,
                     ops: Vec::new(),
                     gov: None,
+                    challenge: None,
                     // First-spend witness (SPEC-3): an unregistered address
                     // must carry its pk inline; a registered one omits it.
                     first_pk: if registered { None } else { Some(pk.clone()) },
@@ -615,6 +635,7 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
                     amount,
                     ops: Vec::new(),
                     gov: None,
+                    challenge: None,
                     first_pk: if registered { None } else { Some(pk.clone()) },
                     sig: Vec::new(),
                 },
@@ -628,6 +649,7 @@ fn cmd_online(cmd: &str, key_file: &Path, rest: &[String]) {
         "htlc-create" | "htlc-claim" | "htlc-refund" => {
             cmd_htlc(cmd, node, &sk, &pk, from, &from_hex66, rest)
         }
+        "claim" => cmd_claim(node, &sk, &pk, from, &from_hex66),
         "gov-propose" | "gov-vote" | "gov-challenge" => {
             cmd_gov(cmd, node, &sk, &pk, &from_hex66, rest)
         }
@@ -730,6 +752,7 @@ fn cmd_htlc(cmd: &str, node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_he
                 amount,
                 ops: Vec::new(),
                 gov: None,
+                challenge: None,
                 first_pk: if registered { None } else { Some(pk.to_vec()) },
                 sig: Vec::new(),
             };
@@ -765,6 +788,7 @@ fn cmd_htlc(cmd: &str, node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_he
                 amount: 0,
                 ops: Vec::new(),
                 gov: None,
+                challenge: None,
                 first_pk: if registered { None } else { Some(pk.to_vec()) },
                 sig: Vec::new(),
             };
@@ -788,6 +812,7 @@ fn cmd_htlc(cmd: &str, node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_he
                 amount: 0,
                 ops: Vec::new(),
                 gov: None,
+                challenge: None,
                 first_pk: if registered { None } else { Some(pk.to_vec()) },
                 sig: Vec::new(),
             };
@@ -1380,6 +1405,612 @@ fn parse_evidence_file(
     ))
 }
 
+// ---------------- mining-escrow claim face ----------------
+//
+// `claim <key-file> <node>` — the MANUAL seal submit: the wallet rebuilds
+// the miner's outstanding escrow from the chain's own faces and seals it,
+// exactly the way vidi-mine's build_seal_hex_range does, but with zero
+// miner memory involved. Construction is single-sourced through the
+// tnet-core faces (seal_leaf + merkle_root + SealV03 + sign_seal) — the
+// CLI re-implements NO judgment the core already owns. The wire contract
+// this face targets:
+//   {"acct":{"a":"<hex66>"}}  -> acct object with the claim-transport
+//       build's additive "escrow_list": [[height, amount], …] (one pair
+//       per accepted own block, the state.escrow projection verbatim)
+//   {"mine":{"miner":"<hex66>","from":F,"to":T}} -> {"mine":{"pairs":
+//       [[h,"<64-hex header hash>"],…],"tip":h,"sealed":[h,…]}} — the
+//       chain-authoritative hash source AND the sealed-heights wall
+//       (already-covered heights must never re-enter a seal: an overlap
+//       with a different root is a DoubleSeal slash, §4.3)
+//   {"block":{"h":N}} -> {"block":{"h":N,"face":"<hex>","pruned":…}} —
+//       the per-height fallback when the mine face did not answer a
+//       height (both faces answer only held rows)
+//   {"seal":{"face":"<hex seal>"}} -> {"sealr":{"ok":true,"id":"<hex>"}} |
+//       {"sealr":{"ok":false,"err":…}} — the claim transport, riding the
+//       action-verb answer convention (the hit/hitr family); nodes without
+//       it answer {"err":"unknown rpc"} and the wallet stops honestly (no
+//       spin, no retry)
+// Seals carry NO fee field and spend NO nonce — claiming is free.
+
+/// The node's `{"mine"}` page cap (genesis.rs mine handler). The escrow
+/// window bounds a claimable span at ESCROW_WINDOW+1 heights, far below
+/// this cap; the check is the honest typed guard, not a paging loop.
+const CLAIM_MINE_PAGE_CAP: u64 = 256;
+
+/// The chain face a seal is built from: header hashes by height plus the
+/// sealed-heights wall inside the queried window.
+struct MineFace {
+    hashes: BTreeMap<u64, [u8; 32]>,
+    sealed: Vec<u64>,
+}
+
+/// The claim-path tip face: the burn window and the strictly-in-the-past
+/// guard are judged against a REAL height, so an unusable tip is typed-fatal
+/// (exit 1) — a claim planned against a guessed height could burn escrow or
+/// submit a seal the chain refuses.
+fn tip_height_for_claim(node: &str) -> u64 {
+    let tip = rpc(node, serde_json::json!({"tip": null}));
+    if tip.get("rpc_err").is_some() {
+        eprintln!(
+            "FATAL: node unreachable: {}",
+            tip["rpc_err"].as_str().unwrap_or("?")
+        );
+        std::process::exit(1);
+    }
+    match tip["tip"]["height"].as_u64() {
+        Some(h) => h,
+        None => {
+            eprintln!(
+                "FATAL: node tip answer has no usable height — refusing to judge \
+                 the claim window against a guessed height"
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Typed parse of the acct face's `escrow_list`: an array of exactly
+/// `[height, amount]` u64 pairs, one per outstanding escrow entry. Any
+/// other shape is version drift or corruption — refuse, never guess.
+fn parse_escrow_entries(v: &serde_json::Value) -> Result<Vec<(u64, u64)>, String> {
+    let arr = v
+        .as_array()
+        .ok_or_else(|| "\"escrow_list\" must be an array of [height, amount] pairs")?;
+    let mut out = Vec::with_capacity(arr.len());
+    for (i, e) in arr.iter().enumerate() {
+        let pair = e
+            .as_array()
+            .ok_or_else(|| format!("escrow entry {i} must be a [height, amount] pair"))?;
+        if pair.len() != 2 {
+            return Err(format!(
+                "escrow entry {i} must be exactly [height, amount], got {} fields",
+                pair.len()
+            ));
+        }
+        let h = pair[0]
+            .as_u64()
+            .ok_or_else(|| format!("escrow entry {i} height is not a u64"))?;
+        let amt = pair[1]
+            .as_u64()
+            .ok_or_else(|| format!("escrow entry {i} amount is not a u64"))?;
+        out.push((h, amt));
+    }
+    Ok(out)
+}
+
+/// Pure partition of the acct escrow entries against the tip (the same
+/// boundaries the state machine enforces): heights still inside the burn
+/// window AND strictly below the tip are claimable; heights more than
+/// ESCROW_WINDOW below the tip would be burned at the next sweep; heights
+/// at/above the tip fail the strictly-in-the-past guard. Duplicate entry
+/// heights are a node-face corruption (one escrow entry per accepted block
+/// by construction) — typed refusal.
+fn partition_escrow(
+    entries: &[(u64, u64)],
+    tip: u64,
+) -> Result<(Vec<u64>, Vec<(u64, u64)>, Vec<u64>), String> {
+    let mut sorted = entries.to_vec();
+    sorted.sort_by_key(|e| e.0);
+    let mut claimable = Vec::new();
+    let mut burned = Vec::new();
+    let mut future = Vec::new();
+    for (i, (h, amt)) in sorted.iter().enumerate() {
+        if i > 0 && sorted[i - 1].0 == *h {
+            return Err(format!(
+                "duplicate escrow entry height {h} — node face corruption \
+                 (one escrow entry per accepted block by construction)"
+            ));
+        }
+        if *h >= tip {
+            future.push(*h);
+        } else if tip.saturating_sub(*h) > tnet_core::v03::ESCROW_WINDOW {
+            burned.push((*h, *amt));
+        } else {
+            claimable.push(*h);
+        }
+    }
+    Ok((claimable, burned, future))
+}
+
+/// Pure grouping of ascending, unique claimable heights into seal ranges a
+/// `validate_seal` accepts: at most SEAL_RUN_MAX entries per seal (the
+/// count gate), span at most ESCROW_WINDOW (the bounded-recount gate),
+/// and never crossing a `sealed` height (the overlap gate — an accepted
+/// seal's range must not be entered again with a different root, that is
+/// the DoubleSeal slash). Greedy oldest-first packing: each range takes as
+/// many consecutive entries as both caps allow before the wall or a cap
+/// closes it. An entry height that is ITSELF sealed is a node-face
+/// disagreement (the release sweep would have removed it) — typed refusal.
+fn group_seal_ranges(heights: &[u64], sealed: &[u64]) -> Result<Vec<Vec<u64>>, String> {
+    let mut walls = sealed.to_vec();
+    walls.sort_unstable();
+    walls.dedup();
+    for &h in heights {
+        if walls.binary_search(&h).is_ok() {
+            return Err(format!(
+                "node faces disagree: escrow entry h={h} is inside a sealed \
+                 range — the release sweep should have removed it; refusing to \
+                 build a seal over inconsistent faces"
+            ));
+        }
+    }
+    let mut groups: Vec<Vec<u64>> = Vec::new();
+    let mut cur: Vec<u64> = Vec::new();
+    for &h in heights {
+        if let Some(&first) = cur.first() {
+            if h < first {
+                return Err(format!(
+                    "claim heights are not ascending (saw h={h} after {first}) — \
+                     the caller must sort ascending before grouping"
+                ));
+            }
+            let count_ok = cur.len() as u64 + 1 <= tnet_core::v03::SEAL_RUN_MAX;
+            let span = (h - first)
+                .checked_add(1)
+                .ok_or_else(|| "claim height span overflow".to_string())?;
+            let span_ok = span <= tnet_core::v03::ESCROW_WINDOW;
+            // wall: any sealed height strictly between the current last and h
+            let last = cur[cur.len() - 1];
+            let wall_idx = walls.partition_point(|&s| s <= last);
+            let walled = wall_idx < walls.len() && walls[wall_idx] < h;
+            if !count_ok || !span_ok || walled {
+                groups.push(std::mem::take(&mut cur));
+            }
+        }
+        cur.push(h);
+    }
+    if !cur.is_empty() {
+        groups.push(cur);
+    }
+    Ok(groups)
+}
+
+/// Typed parse of the `{"mine"}` answer restricted to the queried window:
+/// `pairs` ([height, "64-hex header hash"]) into a lookup map, `sealed`
+/// heights normalized (sorted, deduped). Any other shape is refused —
+/// the claim never builds a seal without the chain's own wall.
+fn parse_mine_face(
+    resp: &serde_json::Value,
+    from: u64,
+    to: u64,
+) -> Result<MineFace, String> {
+    let why = resp
+        .get("err")
+        .and_then(|e| e.as_str())
+        .or_else(|| resp.get("rpc_err").and_then(|e| e.as_str()))
+        .unwrap_or("missing \"mine\" object");
+    let m = resp
+        .get("mine")
+        .and_then(|m| m.as_object())
+        .ok_or_else(|| why.to_string())?;
+    let pairs = m
+        .get("pairs")
+        .and_then(|p| p.as_array())
+        .ok_or_else(|| "\"mine\" answer has no pairs array")?;
+    let mut hashes = BTreeMap::new();
+    for (i, p) in pairs.iter().enumerate() {
+        let pair = p
+            .as_array()
+            .ok_or_else(|| format!("mine pair {i} must be a [height, hash] pair"))?;
+        if pair.len() != 2 {
+            return Err(format!(
+                "mine pair {i} must be exactly [height, hash], got {} fields",
+                pair.len()
+            ));
+        }
+        let h = pair[0]
+            .as_u64()
+            .ok_or_else(|| format!("mine pair {i} height is not a u64"))?;
+        let hex = pair[1]
+            .as_str()
+            .ok_or_else(|| format!("mine pair {i} hash is not a hex string"))?;
+        let b = tnet_core::tx::hex_to_bytes(hex)
+            .map_err(|e| format!("mine pair {i} hash is not valid hex: {e}"))?;
+        let hash = <[u8; 32]>::try_from(b.as_slice())
+            .map_err(|_| format!("mine pair {i} hash must be 64 hex chars (32 bytes)"))?;
+        if h < from || h > to {
+            return Err(format!(
+                "mine pair {i} answers height {h} outside the queried window \
+                 [{from}..={to}]"
+            ));
+        }
+        hashes.insert(h, hash);
+    }
+    let sealed_raw = m
+        .get("sealed")
+        .and_then(|s| s.as_array())
+        .ok_or_else(|| "\"mine\" answer has no sealed array")?;
+    let mut sealed: Vec<u64> = Vec::with_capacity(sealed_raw.len());
+    for (i, s) in sealed_raw.iter().enumerate() {
+        let h = s
+            .as_u64()
+            .ok_or_else(|| format!("mine sealed entry {i} is not a u64"))?;
+        sealed.push(h);
+    }
+    sealed.sort_unstable();
+    sealed.dedup();
+    Ok(MineFace { hashes, sealed })
+}
+
+/// The `{"block"}` answer face -> the header hash the seal leaf binds.
+/// A full block face decodes through the core's block decoder; a head-only
+/// row honestly labeled `"pruned": true` carries the HEADER (the block's
+/// full commitment) and decodes through the header decoder — both yield
+/// the same sha256(header) notion, checked against the requested height.
+fn block_face_response_hash(resp: &serde_json::Value, h: u64) -> Result<[u8; 32], String> {
+    if let Some(e) = resp.get("rpc_err").and_then(|e| e.as_str()) {
+        return Err(format!("node unreachable: {e}"));
+    }
+    if let Some(e) = resp.get("err").and_then(|e| e.as_str()) {
+        return Err(format!("node refused: {e}"));
+    }
+    let blk = resp
+        .get("block")
+        .and_then(|b| b.as_object())
+        .ok_or_else(|| "block answer has no \"block\" object")?;
+    let face_hex = blk
+        .get("face")
+        .and_then(|f| f.as_str())
+        .ok_or_else(|| "block answer has no \"face\" hex")?;
+    let face = tnet_core::tx::hex_to_bytes(face_hex)
+        .map_err(|e| format!("block face is not valid hex: {e}"))?;
+    let pruned = blk
+        .get("pruned")
+        .and_then(|p| p.as_bool())
+        .unwrap_or(false);
+    if pruned {
+        let hd = tnet_core::v03::decode_header_v03(&face)
+            .map_err(|e| format!("pruned block face does not decode as a header: {e}"))?;
+        if hd.height != h {
+            return Err(format!(
+                "header face answers height {} for requested h={h}",
+                hd.height
+            ));
+        }
+        tnet_core::v03::header_hash_v03(&hd)
+    } else {
+        let b = tnet_core::v03::decode_block_v03(&face)
+            .map_err(|e| format!("block face does not decode: {e}"))?;
+        if b.header.height != h {
+            return Err(format!(
+                "block face answers height {} for requested h={h}",
+                b.header.height
+            ));
+        }
+        tnet_core::v03::block_hash_v03(&b)
+    }
+}
+
+/// The header hash for one claimable height: the chain-authoritative mine
+/// pair first, the spec's per-block face as the fallback for a height the
+/// mine face did not answer. Both faces answer only held rows — a height
+/// neither holds fails typed (an archive node is the honest remedy).
+fn claim_block_hash(node: &str, h: u64, mine: &MineFace) -> Result<[u8; 32], String> {
+    if let Some(&hash) = mine.hashes.get(&h) {
+        return Ok(hash);
+    }
+    let resp = rpc(node, serde_json::json!({"block": {"h": h}}));
+    block_face_response_hash(&resp, h).map_err(|e| {
+        format!("cannot establish the header hash for h={h} (the seal leaf binds it): {e}")
+    })
+}
+
+/// One claim seal, built exactly the way the miner builds seals
+/// (vidi-mine build_seal_hex_range) but from chain faces: seal_leaf over
+/// each covered block's header hash, merkle_root over the leaves, the
+/// SealV03 face with the inline pk witness (carries_pk — the seal's own
+/// ML-DSA signature is possession of the key, no registry needed), signed
+/// through the core's sign_seal. Returns the seal and its wire face.
+fn build_claim_seal(
+    sk: &[u8],
+    pk: &[u8],
+    miner: &[u8; 33],
+    group: &[u64],
+    mine: &MineFace,
+    node: &str,
+) -> Result<(tnet_core::v03::SealV03, Vec<u8>), String> {
+    if group.is_empty() {
+        return Err("empty seal group".into());
+    }
+    let first = group[0];
+    let last = group[group.len() - 1];
+    if group.len() as u64 > tnet_core::v03::SEAL_RUN_MAX {
+        return Err(format!(
+            "seal group covers {} entries, above SEAL_RUN_MAX={}",
+            group.len(),
+            tnet_core::v03::SEAL_RUN_MAX
+        ));
+    }
+    let span = last
+        .checked_sub(first)
+        .and_then(|d| d.checked_add(1))
+        .ok_or_else(|| "claim height span overflow".to_string())?;
+    if span > tnet_core::v03::ESCROW_WINDOW {
+        return Err(format!(
+            "seal span {span} exceeds ESCROW_WINDOW={} (the chain's bounded \
+             recount gate would refuse it)",
+            tnet_core::v03::ESCROW_WINDOW
+        ));
+    }
+    let mut leaves = Vec::with_capacity(group.len());
+    for &h in group {
+        let hash = claim_block_hash(node, h, mine)?;
+        leaves.push(tnet_core::v03::seal_leaf(h, &hash));
+    }
+    let mut seal = tnet_core::v03::SealV03 {
+        carries_pk: true,
+        miner: *miner,
+        first_height: first,
+        last_height: last,
+        count: group.len() as u32,
+        block_root: tnet_core::v03::merkle_root(&leaves),
+        pk: Some(pk.to_vec()),
+        sig: Vec::new(),
+    };
+    tnet_core::v03::sign_seal(sk, pk, &mut seal)
+        .map_err(|e| format!("seal signing failed: {e}"))?;
+    let wire = tnet_core::v03::encode_seal_v03(&seal)?;
+    Ok((seal, wire))
+}
+
+/// The escrow claim command: read the outstanding escrow, partition it
+/// against the burn window, group the claimable heights into seal ranges,
+/// build and submit one seal per range, one receipt line per seal. Every
+/// judgment rides a chain face or a core function — the CLI invents
+/// nothing. All key handling reuses the online-verb loading face in
+/// cmd_online (Zeroizing buffer, permission gate); no key material is
+/// ever printed.
+fn cmd_claim(node: &str, sk: &[u8], pk: &[u8], from: [u8; 33], from_hex66: &str) {
+    let addr = tnet_core::v03::addr_str(&from);
+    let tip = tip_height_for_claim(node);
+    eprintln!("claiming mining escrow for: {addr}");
+    eprintln!("chain tip: {tip}");
+    let acct = rpc(node, serde_json::json!({"acct": {"a": from_hex66}}));
+    let a = match acct["acct"].as_object() {
+        Some(a) => a,
+        None => {
+            let why = acct["rpc_err"]
+                .as_str()
+                .or_else(|| acct["err"].as_str())
+                .unwrap_or("no response");
+            eprintln!("FATAL: no acct answer from node ({why}); cannot read the escrow entries");
+            std::process::exit(1);
+        }
+    };
+    let Some(list_raw) = a.get("escrow_list") else {
+        eprintln!(
+            "FATAL: this node's acct answer carries no \"escrow_list\" — the \
+             per-entry escrow face needs the claim-transport node build \
+             (v0.4.0 line); refusing to reconstruct escrow heights by guesswork"
+        );
+        std::process::exit(1);
+    };
+    let entries = parse_escrow_entries(list_raw).unwrap_or_else(|e| {
+        eprintln!("FATAL: node escrow_list is malformed: {e}");
+        std::process::exit(1);
+    });
+    if entries.is_empty() {
+        println!("no escrow entries");
+        return;
+    }
+    // Cross-check the list against the two aggregate projections of the
+    // same state the acct face already ships — a disagreement is a node
+    // bug the claim must not build on.
+    if let Some(sum) = a.get("escrow").and_then(|v| v.as_u64()) {
+        let total = entries
+            .iter()
+            .try_fold(0u64, |acc, (_, amt)| acc.checked_add(*amt))
+            .unwrap_or_else(|| {
+                eprintln!("FATAL: escrow amounts overflow u64");
+                std::process::exit(1);
+            });
+        if sum != total {
+            eprintln!(
+                "FATAL: node faces disagree: acct escrow sum {sum} != escrow_list total {total}"
+            );
+            std::process::exit(1);
+        }
+    }
+    if let Some(n) = a.get("escrow_entries").and_then(|v| v.as_u64()) {
+        if n != entries.len() as u64 {
+            eprintln!(
+                "FATAL: node faces disagree: acct escrow_entries {n} != escrow_list length {}",
+                entries.len()
+            );
+            std::process::exit(1);
+        }
+    }
+    let (claimable, burned, future) = partition_escrow(&entries, tip).unwrap_or_else(|e| {
+        eprintln!("FATAL: {e}");
+        std::process::exit(1);
+    });
+    for (h, amt) in &burned {
+        eprintln!(
+            "note: h={h} ({} tVIDI) sits more than {} blocks below the tip — it \
+             would be burned at the next sweep (skipped)",
+            fmt_atoms(*amt),
+            tnet_core::v03::ESCROW_WINDOW
+        );
+    }
+    for h in &future {
+        eprintln!(
+            "note: h={h} is not strictly in the past yet — a seal covering it \
+             would be refused by the circularity guard (skipped)"
+        );
+    }
+    if claimable.is_empty() {
+        eprintln!(
+            "no claimable escrow entries: {} would be burned, {} not yet past",
+            burned.len(),
+            future.len()
+        );
+        std::process::exit(1);
+    }
+    // The chain's sealed-range wall: without the mine face the claim
+    // refuses to build ANY seal (an unnoticed overlap with a different
+    // root is a DoubleSeal slash — the failure mode this guard exists for).
+    let q_from = claimable[0];
+    let q_to = claimable[claimable.len() - 1];
+    let window = q_to
+        .checked_sub(q_from)
+        .and_then(|d| d.checked_add(1))
+        .unwrap_or(0);
+    if window > CLAIM_MINE_PAGE_CAP {
+        eprintln!(
+            "FATAL: claimable window {q_from}..={q_to} spans {window} heights, \
+             above the mine-face page cap {CLAIM_MINE_PAGE_CAP}"
+        );
+        std::process::exit(1);
+    }
+    let resp = rpc(
+        node,
+        serde_json::json!({"mine": {"miner": from_hex66, "from": q_from, "to": q_to}}),
+    );
+    let mine = parse_mine_face(&resp, q_from, q_to).unwrap_or_else(|e| {
+        eprintln!(
+            "FATAL: no usable \"mine\" answer ({e}) — the claim refuses to build \
+             seals without the chain's sealed-range wall (DoubleSeal guard)"
+        );
+        std::process::exit(1);
+    });
+    let groups = group_seal_ranges(&claimable, &mine.sealed).unwrap_or_else(|e| {
+        eprintln!("FATAL: {e}");
+        std::process::exit(1);
+    });
+    eprintln!(
+        "claim plan: {} seal(s) over {} claimable entries ({} sealed height(s) \
+         excluded by the wall)",
+        groups.len(),
+        claimable.len(),
+        mine.sealed.len()
+    );
+    let mut any_refused = false;
+    let mut claimed_seals = 0u64;
+    let mut claimed_entries = 0u64;
+    let mut claimed_atoms = 0u64;
+    for group in &groups {
+        let first = group[0];
+        let last = group[group.len() - 1];
+        let atoms = entries
+            .iter()
+            .filter(|(h, _)| group.binary_search(h).is_ok())
+            .map(|(_, a)| *a)
+            .try_fold(0u64, |acc, a| acc.checked_add(a))
+            .unwrap_or_else(|| {
+                eprintln!("FATAL: claim amount sum overflow");
+                std::process::exit(1);
+            });
+
+        let (seal, wire) = match build_claim_seal(sk, pk, &from, group, &mine, node) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("FATAL: seal build failed for h={first}..={last}: {e}");
+                std::process::exit(1);
+            }
+        };
+        let our_id = match tnet_core::v03::seal_id_v03(&seal) {
+            Ok(id) => tnet_core::v03::hash_str(&id),
+            Err(e) => {
+                eprintln!("FATAL: seal id failed: {e}");
+                std::process::exit(2);
+            }
+        };
+        let resp = rpc(
+            node,
+            serde_json::json!({"seal": {"face": tnet_core::tx::hex(&wire)}}),
+        );
+        if resp.get("rpc_err").is_some() {
+            eprintln!(
+                "node unreachable: {} — the claim submit is the {{\"seal\"}} RPC \
+                 (claim-transport node build, v0.4.0 line); not retrying",
+                resp["rpc_err"].as_str().unwrap_or("?")
+            );
+            std::process::exit(1);
+        }
+        // the ack rides the action-verb convention {"sealr":{"ok","id","err"}}
+        // (the hit/hitr family: action faces take the r-suffixed answer);
+        // a node without the claim transport answers a top-level
+        // {"err":"unknown rpc"} and the wallet stops honestly below
+        let sr = resp.get("sealr");
+        if sr.and_then(|s| s["ok"].as_bool()) == Some(true) {
+            let node_id = sr
+                .and_then(|s| s["id"].as_str())
+                .unwrap_or(our_id.as_str());
+            let shown = node_id.get(..16).unwrap_or(node_id);
+            println!(
+                "claim ok: seal {shown} h {first}..={last} count {} ({})",
+                group.len(),
+                fmt_atoms(atoms)
+            );
+            claimed_seals += 1;
+            claimed_entries += group.len() as u64;
+            claimed_atoms = claimed_atoms.checked_add(atoms).unwrap_or_else(|| {
+                eprintln!("FATAL: claimed amount total overflow");
+                std::process::exit(1);
+            });
+            continue;
+        }
+        if let Some(sr_v) = sr {
+            // a {"sealr"} face with ok:false: the node's own refusal words
+            let err = sr_v["err"].as_str().unwrap_or("(ok:false without an err field)");
+            println!(
+                "claim err: seal {} h {first}..={last} count {} err={err}",
+                &our_id[..16],
+                group.len()
+            );
+            any_refused = true;
+            continue;
+        }
+        match resp["err"].as_str() {
+            Some(err) if err.contains("unknown rpc") => {
+                eprintln!(
+                    "FATAL: this node does not answer the {{\"seal\"}} claim \
+                     transport — the node must run the claim-transport build \
+                     (v0.4.0 line); not retrying the remaining seal(s)"
+                );
+                std::process::exit(1);
+            }
+            _ => {
+                println!(
+                    "claim err: seal {} h {first}..={last} count {} err=unexpected node response",
+                    &our_id[..16],
+                    group.len()
+                );
+                any_refused = true;
+            }
+        }
+    }
+    if claimed_seals > 0 {
+        println!(
+            "done: {claimed_seals} seal(s) claimed {claimed_entries} entries, {} tVIDI",
+            fmt_atoms(claimed_atoms)
+        );
+    }
+    if any_refused {
+        std::process::exit(1);
+    }
+}
+
 /// Parse a `vidi1…` display address into the 33-byte v0.3 binary form
 /// (ADDR_LEN=33; every v0.2-era 32-byte address buffer is a trap — this is
 /// the only place the display face decodes to bytes). Fail-closed on prefix,
@@ -1794,6 +2425,7 @@ mod tests {
             amount: 1,
             ops: Vec::new(),
             gov: None,
+            challenge: None,
             first_pk: Some(pk.clone()),
             sig: vec![0u8; tnet_core::keys::SIG_LEN],
         };
@@ -1863,6 +2495,7 @@ mod tests {
                 amount,
                 ops: Vec::new(),
                 gov: None,
+                challenge: None,
                 first_pk: Some(pk.clone()),
                 sig: vec![0u8; tnet_core::keys::SIG_LEN],
             };
@@ -1912,6 +2545,7 @@ mod tests {
             amount: 100,
             ops: Vec::new(),
             gov: None,
+            challenge: None,
             first_pk: None,
             sig: vec![1u8; tnet_core::keys::SIG_LEN],
         };
@@ -2000,12 +2634,16 @@ mod tests {
         let mut va = tnet_core::v03::VouchV03 {
             signer,
             block_hash: tnet_core::v03::header_hash_v03(&ha).unwrap(),
+            work_nonce: [0u8; 32],
+            work_logits: [0u8; 32],
             sig: Vec::new(),
         };
         sign_vouch(&sk, &pk, &mut va).unwrap();
         let mut vb = tnet_core::v03::VouchV03 {
             signer,
             block_hash: tnet_core::v03::header_hash_v03(&hb).unwrap(),
+            work_nonce: [0u8; 32],
+            work_logits: [0u8; 32],
             sig: Vec::new(),
         };
         sign_vouch(&sk, &pk, &mut vb).unwrap();
@@ -2107,5 +2745,216 @@ mod tests {
         // the witness rule rides the builder: None means no first_pk
         let registered = build_gov_tx(&call, &sk, &pk, 1, 3, None).unwrap();
         assert!(registered.first_pk.is_none(), "registered face omits the witness");
+    }
+
+    // ---- claim command pure faces ----
+
+    /// The seal-range grouping: the caps are the chain's own constants
+    /// (SEAL_RUN_MAX entries, ESCROW_WINDOW span) and the sealed heights
+    /// act as walls a range may never cross (DoubleSeal guard).
+    #[test]
+    fn claim_range_grouping_caps_and_walls() {
+        // the expectations below pin the CORE constants, not local copies —
+        // a consensus change moves the grouping with it, loudly
+        assert_eq!(tnet_core::v03::SEAL_RUN_MAX, 32);
+        assert_eq!(tnet_core::v03::ESCROW_WINDOW, 64);
+        // empty: no entries, no seals
+        assert_eq!(group_seal_ranges(&[], &[]).unwrap(), Vec::<Vec<u64>>::new());
+        // single entry: one one-entry seal
+        assert_eq!(group_seal_ranges(&[5], &[]).unwrap(), vec![vec![5]]);
+        // 33 consecutive entries = two seals (count cap, oldest-first)
+        let h33: Vec<u64> = (1..=33).collect();
+        let g = group_seal_ranges(&h33, &[]).unwrap();
+        assert_eq!(g.len(), 2, "33 entries must split at the 32-entry cap");
+        assert_eq!(g[0], (1..=32).collect::<Vec<u64>>());
+        assert_eq!(g[1], vec![33]);
+        // span-capped split: the gaps between entries stretch the span
+        // past ESCROW_WINDOW before the count cap binds
+        let g = group_seal_ranges(&[1, 62, 63, 124], &[]).unwrap();
+        assert_eq!(g, vec![vec![1, 62, 63], vec![124]]);
+        // span boundary: two entries 64 apart fit one seal, a third at
+        // span 65 forces the close
+        let g = group_seal_ranges(&[100, 163], &[]).unwrap();
+        assert_eq!(g, vec![vec![100, 163]]); // span 64 == ESCROW_WINDOW: one seal
+        let g = group_seal_ranges(&[100, 163, 164], &[]).unwrap();
+        assert_eq!(g, vec![vec![100, 163], vec![164]]); // span 65 > 64: close
+        // count cap with gaps: 40 entries two heights apart — the count
+        // cap closes at 32 entries while the span is still 63
+        let h40: Vec<u64> = (0..40).map(|i| 2 + 2 * i).collect();
+        let g = group_seal_ranges(&h40, &[]).unwrap();
+        assert_eq!(g.len(), 2);
+        assert_eq!(g[0].len(), 32);
+        assert_eq!(g[0][0], 2);
+        assert_eq!(*g[0].last().unwrap(), 64);
+        assert_eq!(g[1].len(), 8);
+        assert_eq!(g[1][0], 66);
+        // sealed wall: a range may never straddle an already-sealed height
+        let g = group_seal_ranges(&[10, 20, 30], &[15]).unwrap();
+        assert_eq!(g, vec![vec![10], vec![20, 30]]);
+        // unsorted/duplicated wall input is normalized
+        let g = group_seal_ranges(&[10, 20, 30], &[16, 15, 15]).unwrap();
+        assert_eq!(g, vec![vec![10], vec![20, 30]]);
+        // an escrow entry height that is ITSELF sealed is a node-face
+        // disagreement (the release sweep would have removed it)
+        assert!(group_seal_ranges(&[10, 14, 20], &[14]).is_err());
+        // heights must arrive ascending — an unsorted caller is a contract
+        // violation, refused (partition_escrow sorts before this runs)
+        let e = group_seal_ranges(&[30, 10, 20], &[]).unwrap_err();
+        assert!(e.contains("not ascending"), "{e}");
+    }
+
+    /// The claim-window partition: the exact sweep boundaries — an entry
+    /// more than ESCROW_WINDOW below the tip would be burned, an entry at
+    /// or above the tip fails the strictly-in-the-past guard, duplicates
+    /// refuse.
+    #[test]
+    fn claim_partition_skips_out_of_window_entries() {
+        let tip = 1000u64;
+        let entries = vec![(995u64, 11u64), (880, 5), (1000, 9), (990, 7)];
+        let (claimable, burned, future) = partition_escrow(&entries, tip).unwrap();
+        assert_eq!(claimable, vec![990, 995], "claimable sorts ascending");
+        assert_eq!(burned, vec![(880, 5)], "tip-h=120 > 64: would be burned");
+        assert_eq!(future, vec![1000], "at the tip: not strictly in the past");
+        // burn boundary: tip-h == 64 exactly is still claimable (the sweep
+        // burns at > ESCROW_WINDOW), tip-h == 65 is the first burned height
+        let (c, b, f) = partition_escrow(&[(936, 1)], 1000).unwrap();
+        assert_eq!(c, vec![936]);
+        assert!(b.is_empty());
+        assert!(f.is_empty());
+        let (c, b, _) = partition_escrow(&[(935, 1)], 1000).unwrap();
+        assert!(c.is_empty());
+        assert_eq!(b, vec![(935, 1)]);
+        // duplicate entry heights are a node-face corruption: refuse
+        let e = partition_escrow(&[(990, 1), (990, 2)], tip).unwrap_err();
+        assert!(e.contains("duplicate escrow entry height 990"), "{e}");
+    }
+
+    /// The claim construction face, offline end to end: real block faces
+    /// encoded with the core's own encoder, decoded through the same
+    /// response-parse the node answer takes (full and pruned-header
+    /// shapes), the mine-face parse, and a seal built by build_claim_seal
+    /// that decodes bit-exactly and verifies under the exact context
+    /// validate_seal uses. No network — the mine map answers every height.
+    #[test]
+    fn claim_seal_construction_and_block_face_decode() {
+        use tnet_core::v03::{encode_block_v03, encode_header_v03, UnitV03};
+        let (sk, pk) = tnet_core::keys::keypair_from_seed(&[0xC7u8; 32]);
+        let miner = tnet_core::v03::addr_bytes_of_pk(&pk);
+        let mk_block = |height: u64, byte: u8| tnet_core::v03::BlockV03 {
+            header: tnet_core::v03::HeaderV03 {
+                height,
+                prev: [byte; 32],
+                ts: 1_700_000_000 + height,
+                bits: 4,
+                unit: UnitV03 {
+                    seed: [0u8; 32],
+                    nonce: 0,
+                    prompt_sha: [0u8; 32],
+                    toks: vec![0, 0, 0, 0],
+                    logits_digest: [0u8; 32],
+                    pow_digest: [0u8; 32],
+                },
+                miner,
+                tx_count: 0,
+                tx_root: [0u8; 32],
+                state_root: None,
+                seals_count: 0,
+                seals_root: [0u8; 32],
+                vouches_count: 0,
+                vouches_root: [0u8; 32],
+                base_fee: 0,
+                fee_burned: 0,
+            },
+            body: tnet_core::v03::BodyV03 {
+                txs: Vec::new(),
+                seals: Vec::new(),
+                vouches: Vec::new(),
+                service_vouches: Vec::new(),
+                seal_votes: Vec::new(),
+            },
+        };
+        let hexs = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        let b10 = mk_block(10, 0xAA);
+        let b11 = mk_block(11, 0xBB);
+        let h10 = tnet_core::v03::block_hash_v03(&b10).unwrap();
+        let h11 = tnet_core::v03::block_hash_v03(&b11).unwrap();
+
+        // full-block answer shape -> block_hash_v03
+        let full = serde_json::json!({
+            "block": {"h": 10, "face": hexs(&encode_block_v03(&b10).unwrap())}
+        });
+        assert_eq!(block_face_response_hash(&full, 10).unwrap(), h10);
+        // height mismatch refuses
+        assert!(block_face_response_hash(&full, 11).is_err());
+        // pruned head-only answer shape -> header hash, same notion
+        let pruned = serde_json::json!({
+            "block": {
+                "h": 11,
+                "face": hexs(&encode_header_v03(&b11.header).unwrap()),
+                "pruned": true,
+            }
+        });
+        assert_eq!(block_face_response_hash(&pruned, 11).unwrap(), h11);
+        // err / rpc_err faces refuse typed
+        assert!(block_face_response_hash(&serde_json::json!({"err": "not held"}), 11).is_err());
+        assert!(
+            block_face_response_hash(&serde_json::json!({"rpc_err": "connect failed"}), 11).is_err()
+        );
+
+        // mine-face parse: pairs map + normalized sealed wall
+        let mine_resp = serde_json::json!({
+            "mine": {
+                "pairs": [[11u64, hexs(&h11)], [10u64, hexs(&h10)]],
+                "tip": 12u64,
+                "sealed": [14u64, 13u64, 13u64],
+            }
+        });
+        let mine = parse_mine_face(&mine_resp, 10, 12).unwrap();
+        assert_eq!(mine.hashes.get(&10), Some(&h10));
+        assert_eq!(mine.hashes.get(&11), Some(&h11));
+        assert_eq!(mine.sealed, vec![13, 14]);
+        // a pair outside the queried window refuses; so does a bad shape
+        assert!(parse_mine_face(&mine_resp, 10, 10).is_err());
+        assert!(parse_mine_face(&serde_json::json!({"err": "cap"}), 10, 12).is_err());
+
+        // the seal: built from the mine map (no network — the dummy node
+        // endpoint is never dialed), verified under the consensus context
+        let group = vec![10, 11];
+        let (seal, wire) =
+            build_claim_seal(&sk, &pk, &miner, &group, &mine, "127.0.0.1:1").unwrap();
+        assert!(seal.carries_pk);
+        assert_eq!(seal.first_height, 10);
+        assert_eq!(seal.last_height, 11);
+        assert_eq!(seal.count, 2);
+        assert_eq!(seal.pk.as_deref(), Some(pk.as_slice()));
+        let dec = tnet_core::v03::decode_seal_v03(&wire).unwrap();
+        assert_eq!(dec, seal, "claim seal must roundtrip bit-exactly");
+        // the leaves bind the block hashes the core way, and the signature
+        // verifies under the exact context validate_seal checks with
+        let expect_root = tnet_core::v03::merkle_root(&[
+            tnet_core::v03::seal_leaf(10, &h10),
+            tnet_core::v03::seal_leaf(11, &h11),
+        ]);
+        assert_eq!(seal.block_root, expect_root);
+        let msg = tnet_core::v03::seal_msg_bytes(&seal).unwrap();
+        assert!(tnet_core::keys::verify_with_ctx(
+            &pk,
+            &msg,
+            &seal.sig,
+            &tnet_core::keys::CTX_V03
+        ));
+        // a too-wide group refuses before any signing (count cap)
+        let big_group: Vec<u64> = (0..33u64).map(|i| 10 + i).collect();
+        let mut big_mine = MineFace { hashes: BTreeMap::new(), sealed: Vec::new() };
+        for h in &big_group {
+            big_mine.hashes.insert(*h, h10);
+        }
+        assert!(build_claim_seal(&sk, &pk, &miner, &big_group, &big_mine, "127.0.0.1:1").is_err());
+        // an empty group refuses
+        assert!(build_claim_seal(&sk, &pk, &miner, &[], &mine, "127.0.0.1:1").is_err());
+        // a height the mine map misses falls to the per-block face; against
+        // a closed localhost port the fetch fails typed (no guess, no retry)
+        let empty = MineFace { hashes: BTreeMap::new(), sealed: Vec::new() };
+        assert!(build_claim_seal(&sk, &pk, &miner, &[10], &empty, "127.0.0.1:1").is_err());
     }
 }
