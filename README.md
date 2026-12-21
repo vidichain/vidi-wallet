@@ -200,7 +200,7 @@ additive `escrow_list` field — and an entry left unclaimed past the
 burn window is burned. The wallet:
 
 1. reads `escrow_list` from the `acct` face and partitions it against
-   the burn window (an entry whose height sits more than `ESCROW_WINDOW`
+   the burn window (an entry whose height sits more than `ESCROW_WINDOW` (64 blocks)
    below the tip would be burned);
 2. groups the claimable heights into seal ranges a `validate_seal`
    accepts: at most `SEAL_RUN_MAX` entries per seal, span at most
